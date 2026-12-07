@@ -108,6 +108,17 @@ test("isSameOriginMutation returns true for same origin", () => {
   assert.equal(isSameOriginMutation(req), true);
 });
 
+test("isSameOriginMutation honors the request Host when Next uses an internal URL", () => {
+  const req = new Request("http://localhost:3000/api", {
+    headers: {
+      host: "127.0.0.1:3000",
+      origin: "http://127.0.0.1:3000",
+      "sec-fetch-site": "same-origin",
+    },
+  });
+  assert.equal(isSameOriginMutation(req), true);
+});
+
 test("isSameOriginMutation returns false for different origin", () => {
   const req = new Request("https://example.com/api", {
     headers: { origin: "https://attacker.com" },

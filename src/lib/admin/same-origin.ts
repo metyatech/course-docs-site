@@ -6,7 +6,9 @@ export const isSameOriginMutation = (request: Request): boolean => {
     try {
       const requestUrl = new URL(request.url);
       const originUrl = new URL(origin);
-      if (requestUrl.origin !== originUrl.origin) return false;
+      const requestHost = request.headers.get("host") ?? requestUrl.host;
+      const targetOrigin = new URL(`${requestUrl.protocol}//${requestHost}`).origin;
+      if (targetOrigin !== originUrl.origin) return false;
     } catch {
       return false;
     }

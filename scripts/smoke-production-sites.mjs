@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import { chromium, expect } from "@playwright/test";
-import { createSupabaseSmokeMonitor } from "./production-smoke-diagnostics.mjs";
+import {
+  createFirestoreSmokeMonitor,
+  createSupabaseSmokeMonitor,
+} from "./production-smoke-diagnostics.mjs";
 
 const BASE_DOMAIN = ".vercel.app";
 const REQUEST_TIMEOUT_MS = 30_000;
@@ -102,13 +105,20 @@ const smokeProgramming = async () => {
 
   const browser = await chromium.launch({ headless: true });
   const page = await browser.newPage();
-  const supabase = createSupabaseSmokeMonitor(page, REQUEST_TIMEOUT_MS);
+  let submissionsMonitor;
   try {
+    const configResponse = await request(requiredUrl(siteId, "/api/submissions/config"));
+    assert.equal(configResponse.status, 200, "Programming submissions config must return 200.");
+    const submissionsConfig = await configResponse.json();
+    submissionsMonitor =
+      submissionsConfig.backend === "firebase"
+        ? createFirestoreSmokeMonitor(page, REQUEST_TIMEOUT_MS)
+        : createSupabaseSmokeMonitor(page, REQUEST_TIMEOUT_MS);
     await page.goto(requiredUrl(siteId, "/submissions/"), { waitUntil: "domcontentloaded" });
     const commentButton = page.getByTestId("comment-open").first();
     await expect(commentButton).toBeVisible({ timeout: REQUEST_TIMEOUT_MS });
 
-    const commentReadOutcome = supabase.waitForCommentRead().then(
+    const commentReadOutcome = submissionsMonitor.waitForCommentRead().then(
       (response) => ({ response }),
       (error) => ({ error }),
     );
@@ -117,15 +127,18 @@ const smokeProgramming = async () => {
     const { error } = await commentReadOutcome;
     if (error) throw error;
 
-    const supabaseFailure = supabase.failureMessage();
-    if (supabaseFailure) throw new Error(supabaseFailure);
+    const submissionsFailure = submissionsMonitor.failureMessage();
+    if (submissionsFailure) throw new Error(submissionsFailure);
 
     await expect(page.getByText("コメントの読み込みに失敗しました。", { exact: true })).toHaveCount(
       0,
     );
+    await expect(
+      page.getByText("紹介文またはコメントの読み込みに失敗しました。", { exact: true }),
+    ).toHaveCount(0);
     process.stdout.write("Programming comments and admin mode smoke checks passed.\n");
   } finally {
-    supabase.dispose();
+    submissionsMonitor?.dispose();
     await browser.close();
   }
 };

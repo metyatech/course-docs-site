@@ -15,7 +15,6 @@ test('submissions preview keeps click-to-open behavior', async () => {
   assert.match(source, /window\.open\(workUrl,\s*['_"]_blank['"]\)/);
   assert.match(source, /data-testid=\{`work-preview-\$\{work\.studentId\}`\}/);
 });
-
 test('comment author tooltip is shown per row only', async () => {
   const commentsSource = await read('src/submissions/work-comments.tsx');
   const cssSource = await read('src/submissions/submissions.module.css');

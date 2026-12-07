@@ -23,7 +23,6 @@ const runNpm = async (args) => {
 await runNpm(['run', 'build']);
 await run(process.execPath, [
   '--test',
-  'tests/admin-comment-delete-route-env.test.mjs',
   'tests/admonition-render.test.mjs',
   'tests/course-asset-config.test.mjs',
   'tests/download-link-render.test.mjs',

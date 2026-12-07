@@ -7,12 +7,18 @@ import { normalizeIntroInput } from './intro-utils.js';
 type WorkIntroEditorProps = {
   intro: string | undefined;
   isDisabled: boolean;
+  disabledMessage?: string;
   onSave: (intro: string | null) => Promise<void>;
 };
 
 const MAX_INTRO_LENGTH = 400;
 
-export default function WorkIntroEditor({ intro, isDisabled, onSave }: WorkIntroEditorProps) {
+export default function WorkIntroEditor({
+  intro,
+  isDisabled,
+  disabledMessage,
+  onSave,
+}: WorkIntroEditorProps) {
   const [draft, setDraft] = useState(intro ?? '');
   const [isSaving, setIsSaving] = useState(false);
   const [isOpen, setIsOpen] = useState(false);
@@ -99,7 +105,9 @@ export default function WorkIntroEditor({ intro, isDisabled, onSave }: WorkIntro
           {formError && <p className={styles.formError}>{formError}</p>}
           {formSuccess && <p className={styles.formSuccess}>{formSuccess}</p>}
           {isDisabled && (
-            <p className={styles.formError}>紹介文の編集機能がまだ設定されていません。</p>
+            <p className={styles.formError}>
+              {disabledMessage ?? '紹介文の編集機能がまだ設定されていません。'}
+            </p>
           )}
           <div className={styles.inlineActions}>
             <button

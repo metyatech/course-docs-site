@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import test from "node:test";
-import { createSupabaseSmokeMonitor } from "../scripts/production-smoke-diagnostics.mjs";
+import {
+  createFirestoreSmokeMonitor,
+  createSupabaseSmokeMonitor,
+} from "../scripts/production-smoke-diagnostics.mjs";
 
 const secretQuery = "apikey=anonymous-secret&access_token=service-secret";
 const commentUrl = `https://project.supabase.co/rest/v1/work_comments?${secretQuery}`;
@@ -129,6 +132,45 @@ test("a started comment request without any response reports the sanitized endpo
       assert.doesNotMatch(error.message, /anonymous-secret|service-secret|header-secret/u);
       return true;
     });
+  } finally {
+    monitor.dispose();
+  }
+});
+
+test("a successful Firestore listener response passes the submissions smoke monitor", async () => {
+  const page = new EventEmitter();
+  const monitor = createFirestoreSmokeMonitor(page, 1000);
+  try {
+    const result = monitor.waitForCommentRead();
+    const request = createRequest(
+      "https://firestore.googleapis.com/google.firestore.v1.Firestore/Listen/channel?key=public-key",
+    );
+    page.emit("request", request);
+    page.emit("response", createResponse(request, 200));
+    const response = await result;
+    assert.equal(response.status, 200);
+    assert.equal(
+      response.url,
+      "https://firestore.googleapis.com/google.firestore.v1.Firestore/Listen/channel",
+    );
+    assert.equal(monitor.failureMessage(), null);
+  } finally {
+    monitor.dispose();
+  }
+});
+
+test("Firestore listener errors report status without query credentials", async () => {
+  const page = new EventEmitter();
+  const monitor = createFirestoreSmokeMonitor(page, 1000);
+  try {
+    const result = monitor.waitForCommentRead();
+    const request = createRequest(
+      "https://firestore.googleapis.com/google.firestore.v1.Firestore/Listen/channel?key=public-key",
+    );
+    page.emit("request", request);
+    page.emit("response", createResponse(request, 403));
+    await assert.rejects(result, /Firestore request returned HTTP 403/u);
+    assert.doesNotMatch(monitor.failureMessage(), /public-key/u);
   } finally {
     monitor.dispose();
   }

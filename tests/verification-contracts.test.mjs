@@ -176,7 +176,10 @@ test("fast local scripts do not invoke the full E2E matrix", async () => {
   const pkg = await readPackageJson();
   const matrixPattern = /(?:test-e2e-matrix|test:e2e:matrix|verify:e2e:matrix)/;
 
-  assert.equal(pkg.scripts.test, "npm run test:fast");
+  assert.match(
+    pkg.scripts.test,
+    /^npm run test:fast\s+&&\s+node --test tests\/synthetic-student-works-fixture\.test\.mjs$/u,
+  );
   assert.doesNotMatch(pkg.scripts.test, matrixPattern);
   assert.doesNotMatch(pkg.scripts["test:fast"], matrixPattern);
   assert.doesNotMatch(pkg.scripts["test:shared"], matrixPattern);

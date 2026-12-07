@@ -100,7 +100,10 @@ test('other delete failures keep admin mode and use the safe fallback', async ()
 test('the client uses same-origin cookie authentication and refreshes admin state', async () => {
   const source = await fs.readFile(clientPath, 'utf8');
 
-  assert.match(source, /fetch\(buildAdminCommentDeletePath\(commentId\),/u);
+  assert.match(
+    source,
+    /const path = `\$\{buildAdminCommentDeletePath\(commentId\)\}\?year=\$\{encodeURIComponent\(selectedYear\)\}&studentId=\$\{encodeURIComponent\(studentId\)\}`;/u,
+  );
   assert.match(source, /credentials: 'same-origin'/u);
   assert.match(source, /if \(failure\.disableAdminMode\) \{\s*setIsAdminModeEnabled\(false\);/u);
   assert.match(
@@ -109,11 +112,21 @@ test('the client uses same-origin cookie authentication and refreshes admin stat
   );
   assert.doesNotMatch(source, /response\.text\(\)/u);
 
-  const deleteRequest = source.match(
-    /fetch\(buildAdminCommentDeletePath\(commentId\),[\s\S]*?\n\s*\}\);/u,
-  )?.[0];
+  const deleteRequest = source.match(/fetch\(path,[\s\S]*?\n\s*\}\);/u)?.[0];
   assert.ok(deleteRequest, 'the comment delete request must be present');
   assert.doesNotMatch(deleteRequest, /headers\s*:/u);
+});
+
+test('read-only maintenance mode keeps views available and disables submission mutations', async () => {
+  const source = await fs.readFile(clientPath, 'utf8');
+  assert.match(source, /backendConfig\?\.readOnly === true/u);
+  assert.match(
+    source,
+    /maintenanceNotice[^]*?メンテナンス中です。紹介文の編集、コメントの投稿・削除はできません。閲覧は可能です。/u,
+  );
+  assert.match(source, /isDisabled=\{backendMissing \|\| submissionsReadOnly\}/u);
+  assert.match(source, /isAdmin=\{isAdminModeEnabled && !submissionsReadOnly\}/u);
+  assert.match(source, /if \(submissionsReadOnly\) \{/u);
 });
 
 test('legacy token UI and token persistence are absent from source and build output', async () => {

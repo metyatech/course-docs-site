@@ -145,15 +145,88 @@ link. Other course callers use the common snippet without site-specific inputs.
 Optional env vars:
 
 - `NEXT_PUBLIC_WORKS_BASE_URL` (e.g. `https://metyatech.github.io/programming-course-student-works`)
+- `SUBMISSIONS_BACKEND` (`supabase` by default; `firebase` only for an explicitly selected deployment)
 - `NEXT_PUBLIC_SUPABASE_URL`
 - `NEXT_PUBLIC_SUPABASE_ANON_KEY`
 - `SUPABASE_SERVICE_ROLE_KEY` (server-only)
+- `FIREBASE_PROJECT_ID` (server-only; must match the Firebase public project ID)
+- `FIREBASE_SERVICE_ACCOUNT` (server-only service-account JSON for Vercel; keep it in the Vercel encrypted environment settings and never use a `NEXT_PUBLIC_` name)
+- `NEXT_PUBLIC_FIREBASE_PROJECT_ID`, `NEXT_PUBLIC_FIREBASE_API_KEY`, `NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN`, and `NEXT_PUBLIC_FIREBASE_APP_ID` (public Firebase web-app configuration)
+- `SUBMISSIONS_READ_ONLY=true` (optional maintenance switch; viewing remains available while intro edits, comments, and moderation deletes are disabled)
 - `ADMIN_MODE_TOKEN` (server-only, the human-entered admin code)
 - `ADMIN_SESSION_SECRET` (server-only, HMAC-SHA256 signing key for the admin session cookie)
 
-The Supabase variables are only needed when the selected course enables the `/submissions` experience backed by
-`@metyatech/course-docs-platform`. At the moment, that means `programming-course-docs`. They are not required for
-`javascript-course-docs`.
+The prepared Firebase target is project `siw-student-works`, using its `(default)` STANDARD database in
+`asia-northeast1` with free-tier eligibility and delete protection enabled. Keep it on Spark with no billing account
+or payment card. The submissions page uses Supabase unless `SUBMISSIONS_BACKEND=firebase` is explicitly selected for a deployment.
+Firebase reads use the modular browser SDK and Firestore public-read rules. Intro saves, comment posts, and moderation
+deletes use same-origin server routes and Firebase Admin. On Vercel, set `FIREBASE_SERVICE_ACCOUNT` to the service-account
+JSON in a server-only encrypted environment variable; its `project_id` must match both Firebase project ID variables.
+Grant that service account the minimum Firestore access needed to read, create, update, and delete documents in the
+target database (the Google Cloud `roles/datastore.user` role). For local development or a Google-managed runtime,
+Application Default Credentials may be used when the service-account variable is absent. Never commit credentials or
+place them in a browser-visible variable. The course scope comes from that site's validated
+`githubRepo` setting. Firebase documents are stored below `courses/{course}/years/{year}/intros` and `comments`.
+Run `npm run test:firestore-rules` with JDK 21 or newer to exercise the rules against a local demo-project emulator;
+the test never connects to a Firebase project.
+
+Run the production-browser checks with synthetic course content and student work:
+
+```sh
+npm run test:e2e:submissions
+npm run test:e2e:firestore
+```
+
+The first command checks the read-only Supabase UI against intercepted synthetic responses. The second starts the
+demo-project Firestore emulator, builds and starts the production site, and checks Firebase reads, same-origin API
+writes, live updates, course/year isolation, and read-only enforcement in a real browser. Both commands use
+`tests/fixtures/optional-goals`; a scoped runner creates the exact synthetic roster after content sync and removes only
+the files and empty directories it created. No Firebase account or live database is used. The emulator browser check
+requires the supported local JDK used by Firebase CLI.
+
+### Staged student-works migration
+
+The current production backend remains Supabase until a separate operational cutover. The Firebase candidate uses the
+same submissions page and keeps Supabase as the default. Do not turn on both backends at once. Configure the Firebase
+web-app values above and set `FIREBASE_PROJECT_ID` to the same project. On Vercel, provide the server-only
+`FIREBASE_SERVICE_ACCOUNT` JSON variable described above; do not rely on Application Default Credentials there.
+Deploy `firestore.rules` with only the public
+intro/comment reads; client writes and every other path remain denied.
+
+The migration tool reads the documented Supabase variables, requires an explicit Firebase project, course slug, and
+HTTPS works-index URL, and defaults to a read-only dry-run. It checks each source year and student against that roster
+before reading Firestore, writing a snapshot, or applying changes; output contains aggregate counts only. Legacy rows
+are scoped to `programming-course-docs`; review source ownership before using another course value. Example, after
+source writes have been quiesced and an external backup destination chosen:
+
+```sh
+node --import tsx scripts/migrate-student-works-to-firestore.mjs --course programming-course-docs --project siw-student-works --roster-url https://metyatech.github.io/programming-course-student-works/works-index.json
+node --import tsx scripts/migrate-student-works-to-firestore.mjs --course programming-course-docs --project siw-student-works --roster-url https://metyatech.github.io/programming-course-student-works/works-index.json --apply --snapshot /secure/outside-repository/student-works.json
+node --import tsx scripts/migrate-student-works-to-firestore.mjs --course programming-course-docs --project siw-student-works --roster-url https://metyatech.github.io/programming-course-student-works/works-index.json --verify
+```
+
+The snapshot contains student-submitted text. Keep it outside Git in approved protected storage. `--apply` creates only
+missing documents, refuses divergent or extra target documents, preserves source IDs/nulls/timestamps, and verifies the
+complete source against Firestore after writes. Re-running an identical migration is safe. A failed multi-batch apply
+can be resumed after checking the dry-run output; matching documents are retained and only missing documents are
+created.
+
+Cutover sequence for the separate operational cycle:
+
+1. Confirm the source belongs to `programming-course-docs`, back it up outside Git, and stop Supabase writes while the
+   final source snapshot and migration are taken. `SUBMISSIONS_READ_ONLY=true` disables the normal site UI mutations
+   and displays a maintenance notice, but is not a hard boundary against direct Supabase REST calls. Perform the final
+   source verification immediately before selecting Firebase.
+2. Run the dry-run and inspect only aggregate counts/status; keep student text out of logs and chat. Apply the migration
+   with an external snapshot path, then run `--verify` while source writes remain stopped. Resolve any missing, extra,
+   or divergent records before proceeding.
+3. Configure Firestore rules and server credentials, select `SUBMISSIONS_BACKEND=firebase` for the
+   programming deployment, and verify read, intro clear/save, comment post/display, and scoped moderation delete.
+4. If checks pass, resume writes on Firebase and retain the untouched Supabase tables for the agreed recovery window.
+   Remove the temporary Supabase selector/client and legacy variables only after production behavior is confirmed.
+5. For rollback, pause submissions writes first, preserve a Firebase snapshot and reconcile every post-cutover change
+   back to Supabase before selecting the legacy backend. Keep both source copies until counts and records match; do not
+   switch back with unreconciled Firebase-only comments or intros.
 
 ### Admin mode
 

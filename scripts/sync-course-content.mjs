@@ -353,7 +353,7 @@ const mirrorPath = (from, to, options) => {
 };
 
 const mirrorDir = (from, to, options = {}) => {
-  const { shouldSkip } = options;
+  const { shouldSkip, preserveSkippedEntries = false } = options;
   const rootFrom = options.rootFrom ?? from;
   ensureRealDirectory(to);
 
@@ -366,6 +366,7 @@ const mirrorDir = (from, to, options = {}) => {
     const relativePath = normalizeRelativePath(path.relative(rootFrom, sourcePath));
 
     if (shouldSkip?.({ name: entry.name, sourcePath, targetPath, relativePath })) {
+      if (preserveSkippedEntries) keptNames.add(entry.name);
       continue;
     }
     keptNames.add(entry.name);
@@ -393,7 +394,7 @@ const mirrorDir = (from, to, options = {}) => {
   }
 };
 
-const syncDirectory = ({ from, to, shouldSkip }) => {
+const syncDirectory = ({ from, to, shouldSkip, preserveSkippedEntries = false }) => {
   if (!fs.existsSync(from)) {
     rmIfExists(to);
     ensureRealDirectory(to);
@@ -401,7 +402,7 @@ const syncDirectory = ({ from, to, shouldSkip }) => {
     return;
   }
 
-  mirrorDir(from, to, { shouldSkip });
+  mirrorDir(from, to, { shouldSkip, preserveSkippedEntries });
   fs.writeFileSync(path.join(to, ".keep"), "");
 };
 
@@ -571,6 +572,7 @@ const publicTo = path.join(projectRoot, "public");
 syncDirectory({
   from: publicFrom,
   to: publicTo,
+  preserveSkippedEntries: true,
   shouldSkip: ({ relativePath }) => relativePath === "student-works",
 });
 

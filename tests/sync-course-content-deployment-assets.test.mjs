@@ -69,6 +69,26 @@ const runSync = ({ cwd, source }) =>
   });
 
 test(
+  "sync preserves the skipped student-work roster while mirroring public assets",
+  { timeout: 60_000 },
+  async (t) => {
+    const tempRoot = await fs.mkdtemp(path.join(os.tmpdir(), "course-sync-student-works-"));
+    const siteRoot = path.join(tempRoot, "site");
+    const sourceRoot = path.join(tempRoot, "course-source");
+    const relativePath = "public/student-works/2025/student-fixture/index.html";
+    const fixtureHtml = "<!doctype html><html><body>Synthetic roster</body></html>\n";
+
+    await writeBaseCourseRepo(sourceRoot, "Student works fixture");
+    await writeFile(sourceRoot, relativePath, fixtureHtml);
+    await writeFile(siteRoot, relativePath, fixtureHtml);
+    t.after(() => safeRm(tempRoot));
+
+    assert.equal(await runSync({ cwd: siteRoot, source: sourceRoot }), 0);
+    assert.equal(await fs.readFile(path.join(siteRoot, relativePath), "utf8"), fixtureHtml);
+  },
+);
+
+test(
   "sync excludes Open Campus authoring files, keeps runtime assets, and clears stale files",
   { timeout: 60_000 },
   async (t) => {

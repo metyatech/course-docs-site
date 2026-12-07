@@ -1,13 +1,13 @@
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import {
-  getAdminModeCookieName,
-  hasAdminCommentModeration,
-  isAdminModeConfigured,
-  isAdminSessionValid,
-} from "../admin-mode";
+  getAdminSessionCookieName,
+  getAdminSessionSecret,
+  isAdminSessionValid as isAdminSessionValidImpl,
+} from "./session";
 import { isSameOriginMutation } from "./same-origin";
 import { deleteComment } from "./comment-delete";
+import { validateSubmissionTarget } from "../submissions/request";
 
 const NO_STORE = "no-store";
 
@@ -17,13 +17,17 @@ export type IsAdminSessionValidFn = (
   value: string | null | undefined,
 ) => Promise<boolean> | boolean;
 
-export type IsAdminCommentModerationEnabled = () => boolean;
+export type IsAdminCommentModerationEnabled = () => Promise<boolean> | boolean;
 
 export type IsSameOriginMutationFn = (request: Request) => boolean;
 
 export type DeleteCommentFn = (
   commentId: string,
+  scope: { year: string; studentId: string },
 ) => Promise<{ ok: true } | { ok: false; error: string; status: number }>;
+
+export type IsValidCommentScopeFn = (year: unknown, studentId: unknown) => Promise<boolean>;
+export type IsSubmissionsReadOnlyFn = () => boolean;
 
 export type CreateAdminCommentDeleteRouteOptions = {
   isSameOriginMutation?: IsSameOriginMutationFn;
@@ -31,6 +35,8 @@ export type CreateAdminCommentDeleteRouteOptions = {
   isAdminSessionValid?: IsAdminSessionValidFn;
   isAdminCommentModerationEnabled?: IsAdminCommentModerationEnabled;
   deleteComment?: DeleteCommentFn;
+  isValidScope?: IsValidCommentScopeFn;
+  isReadOnly?: IsSubmissionsReadOnlyFn;
 };
 
 const json = (body: unknown, init: ResponseInit = {}): Response => {
@@ -41,11 +47,13 @@ const json = (body: unknown, init: ResponseInit = {}): Response => {
 
 const defaultGetCookieValue: GetCookieValue = async () => {
   const store = await cookies();
-  return store.get(getAdminModeCookieName())?.value;
+  return store.get(getAdminSessionCookieName())?.value;
 };
 
-const defaultIsAdminCommentModerationEnabled: IsAdminCommentModerationEnabled =
-  hasAdminCommentModeration;
+const defaultIsAdminCommentModerationEnabled: IsAdminCommentModerationEnabled = async () => {
+  const adminMode = await import("../admin-mode");
+  return adminMode.hasAdminCommentModeration();
+};
 
 export type AdminCommentDeleteAuthorizationOptions = {
   isAdminModeConfigured?: () => boolean;
@@ -65,9 +73,17 @@ export const isAdminAuthorizedForCommentDelete = async (
   cookieValue: string | null | undefined,
   options: AdminCommentDeleteAuthorizationOptions = {},
 ): Promise<boolean> => {
-  const configured = options.isAdminModeConfigured ?? isAdminModeConfigured;
+  const configured =
+    options.isAdminModeConfigured ??
+    (async () => {
+      const adminMode = await import("../admin-mode");
+      return adminMode.isAdminModeConfigured();
+    });
 
-  return configured() && (await isAdminSessionValid(cookieValue ?? undefined));
+  return (
+    (await configured()) &&
+    (await isAdminSessionValidImpl(cookieValue ?? undefined, getAdminSessionSecret()))
+  );
 };
 
 export const createAdminCommentDeleteRoute = (
@@ -79,6 +95,10 @@ export const createAdminCommentDeleteRoute = (
   const isAdminCommentModerationEnabledFn =
     options.isAdminCommentModerationEnabled ?? defaultIsAdminCommentModerationEnabled;
   const deleteCommentFn = options.deleteComment ?? deleteComment;
+  const isValidScope =
+    options.isValidScope ??
+    (async (year, studentId) => Boolean(await validateSubmissionTarget(year, studentId)));
+  const isReadOnly = options.isReadOnly ?? (() => process.env.SUBMISSIONS_READ_ONLY === "true");
 
   return async function DELETE(
     request: Request,
@@ -88,20 +108,41 @@ export const createAdminCommentDeleteRoute = (
       return json({ error: "Forbidden" }, { status: 403 });
     }
 
+    if (isReadOnly()) {
+      return json({ error: "Submissions are read-only" }, { status: 503 });
+    }
+
     const cookieValue = await getCookieValue();
     const enabled = await isSessionValid(cookieValue ?? undefined);
     if (!enabled) {
       return json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    if (!isAdminCommentModerationEnabledFn()) {
+    if (!(await isAdminCommentModerationEnabledFn())) {
       return json({ error: "Comment moderation is not enabled for this site" }, { status: 403 });
     }
 
     const resolvedParams = await context.params;
     const commentId = resolvedParams?.id ?? "";
+    const url = new URL(request.url);
+    const year = url.searchParams.get("year");
+    const studentId = url.searchParams.get("studentId");
+    let validScope = false;
+    try {
+      validScope = Boolean(year && studentId && (await isValidScope(year, studentId)));
+    } catch {
+      return json({ error: "Failed to delete comment" }, { status: 500 });
+    }
+    if (!year || !studentId || !validScope) {
+      return json({ error: "Invalid comment scope" }, { status: 400 });
+    }
 
-    const result = await deleteCommentFn(commentId);
+    let result: Awaited<ReturnType<DeleteCommentFn>>;
+    try {
+      result = await deleteCommentFn(commentId, { year, studentId });
+    } catch {
+      return json({ error: "Failed to delete comment" }, { status: 500 });
+    }
     if (!result.ok) {
       return json({ error: result.error }, { status: result.status });
     }

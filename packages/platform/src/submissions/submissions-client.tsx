@@ -6,6 +6,11 @@ import styles from './submissions.module.css';
 import type { StudentWorksData } from './types.js';
 import WorkComments from './work-comments.js';
 import { getBrowserSupabaseClient } from './supabase-client.js';
+import { initializeSubmissionsFirestore, subscribeToSubmissions } from './firebase-client.js';
+import {
+  readSubmissionsBackendConfig,
+  type SubmissionsBackendConfig,
+} from './submissions-backend.js';
 import {
   mapWorkComments,
   mapWorkIntros,
@@ -120,11 +125,18 @@ export default function SubmissionsClient({ studentWorks }: SubmissionsClientPro
   );
   const worksBaseUrl =
     process.env.NEXT_PUBLIC_WORKS_BASE_URL ?? 'https://metyatech.github.io/programming-course-docs';
-  const supabase = useMemo(() => getBrowserSupabaseClient(), []);
+  const [backendConfig, setBackendConfig] = useState<SubmissionsBackendConfig | null>(null);
+  const [backendConfigError, setBackendConfigError] = useState(false);
+  const supabase = useMemo(
+    () => (backendConfig?.backend === 'supabase' ? getBrowserSupabaseClient() : null),
+    [backendConfig?.backend],
+  );
   const [introMap, setIntroMap] = useState<WorkIntroMap>({});
   const [commentMap, setCommentMap] = useState<WorkCommentMap>({});
   const [dataError, setDataError] = useState<string | null>(null);
-  const supabaseMissing = !supabase;
+  const backendMissing =
+    !backendConfig || backendConfigError || (backendConfig.backend === 'supabase' && !supabase);
+  const submissionsReadOnly = backendConfig?.readOnly === true;
   const [isAdminModeEnabled, setIsAdminModeEnabled] = useState(false);
   const [activeCommentStudentId, setActiveCommentStudentId] = useState<string | null>(null);
   const [isMounted, setIsMounted] = useState(false);
@@ -134,6 +146,20 @@ export default function SubmissionsClient({ studentWorks }: SubmissionsClientPro
     () => studentWorksInYear.map((work) => work.studentId),
     [studentWorksInYear],
   );
+
+  useEffect(() => {
+    let active = true;
+    readSubmissionsBackendConfig()
+      .then((config) => {
+        if (active) setBackendConfig(config);
+      })
+      .catch(() => {
+        if (active) setBackendConfigError(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const fetchIntros = useCallback(async () => {
     if (!supabase || !selectedYear || studentIds.length === 0) {
@@ -182,8 +208,47 @@ export default function SubmissionsClient({ studentWorks }: SubmissionsClientPro
   }, [fetchComments, fetchIntros]);
 
   useEffect(() => {
+    if (backendConfig?.backend !== 'supabase') return;
     refreshAll();
-  }, [refreshAll]);
+  }, [backendConfig?.backend, refreshAll]);
+
+  useEffect(() => {
+    if (backendConfig?.backend !== 'firebase' || !backendConfig.firebase || !selectedYear) return;
+    let active = true;
+    setIntroMap({});
+    setCommentMap({});
+    setDataError(null);
+    if (studentIds.length === 0) {
+      return () => {
+        active = false;
+      };
+    }
+    let unsubscribe = () => {};
+    try {
+      const db = initializeSubmissionsFirestore(backendConfig.firebase);
+      unsubscribe = subscribeToSubmissions(
+        db,
+        backendConfig.courseId,
+        selectedYear,
+        new Set(studentIds),
+        (data) => {
+          if (!active) return;
+          setIntroMap(data.intros);
+          setCommentMap(data.comments);
+        },
+        () => {
+          if (!active) return;
+          setDataError('紹介文またはコメントの読み込みに失敗しました。');
+        },
+      );
+    } catch {
+      setDataError('紹介文またはコメントの読み込みに失敗しました。');
+    }
+    return () => {
+      active = false;
+      unsubscribe();
+    };
+  }, [backendConfig, selectedYear, studentIds]);
 
   useEffect(() => {
     if (!supabase || !selectedYear) {
@@ -229,7 +294,7 @@ export default function SubmissionsClient({ studentWorks }: SubmissionsClientPro
   }, [fetchComments, fetchIntros, selectedYear, supabase]);
 
   useEffect(() => {
-    if (typeof window === 'undefined' || !selectedYear) {
+    if (typeof window === 'undefined' || !selectedYear || backendConfig?.backend !== 'supabase') {
       return;
     }
 
@@ -252,10 +317,31 @@ export default function SubmissionsClient({ studentWorks }: SubmissionsClientPro
       document.removeEventListener('visibilitychange', handleVisibilityChange);
       window.clearInterval(intervalId);
     };
-  }, [refreshAll, selectedYear]);
+  }, [backendConfig?.backend, refreshAll, selectedYear]);
 
   const submitComment = useCallback(
     async (studentId: string, name: string, message: string) => {
+      if (submissionsReadOnly) {
+        throw new Error('メンテナンス中のため、コメントを投稿できません。');
+      }
+      if (backendConfig?.backend === 'firebase' && selectedYear) {
+        const response = await fetch('/api/submissions/comments/', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'same-origin',
+          body: JSON.stringify({
+            year: selectedYear,
+            studentId,
+            authorName: name.trim() || null,
+            message,
+          }),
+        });
+        if (!response.ok) {
+          const body = (await response.json().catch(() => null)) as { error?: string } | null;
+          throw new Error(body?.error ?? 'コメントの送信に失敗しました。');
+        }
+        return;
+      }
       if (!supabase || !selectedYear) {
         throw new Error('Supabase is not configured.');
       }
@@ -291,16 +377,20 @@ export default function SubmissionsClient({ studentWorks }: SubmissionsClientPro
         }));
       }
     },
-    [selectedYear, supabase],
+    [backendConfig, selectedYear, submissionsReadOnly, supabase],
   );
 
   const deleteComment = useCallback(
     async (commentId: string, studentId: string) => {
+      if (submissionsReadOnly) {
+        throw new Error('メンテナンス中のため、コメントを削除できません。');
+      }
       if (!isAdminModeEnabled) {
         throw new Error('管理者モードが有効ではありません。');
       }
 
-      const response = await fetch(buildAdminCommentDeletePath(commentId), {
+      const path = `${buildAdminCommentDeletePath(commentId)}?year=${encodeURIComponent(selectedYear)}&studentId=${encodeURIComponent(studentId)}`;
+      const response = await fetch(path, {
         method: 'DELETE',
         credentials: 'same-origin',
       });
@@ -317,13 +407,29 @@ export default function SubmissionsClient({ studentWorks }: SubmissionsClientPro
         ...prev,
         [studentId]: (prev[studentId] ?? []).filter((comment) => comment.id !== commentId),
       }));
-      await fetchComments();
+      if (supabase) await fetchComments();
     },
-    [fetchComments, isAdminModeEnabled],
+    [fetchComments, isAdminModeEnabled, selectedYear, submissionsReadOnly, supabase],
   );
 
   const saveIntro = useCallback(
     async (studentId: string, intro: string | null) => {
+      if (submissionsReadOnly) {
+        throw new Error('メンテナンス中のため、紹介文を編集できません。');
+      }
+      if (backendConfig?.backend === 'firebase' && selectedYear) {
+        const response = await fetch('/api/submissions/intros/', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'same-origin',
+          body: JSON.stringify({ year: selectedYear, studentId, intro }),
+        });
+        if (!response.ok) {
+          const body = (await response.json().catch(() => null)) as { error?: string } | null;
+          throw new Error(body?.error ?? '紹介文の保存に失敗しました。');
+        }
+        return;
+      }
       if (!supabase || !selectedYear) {
         throw new Error('Supabase is not configured.');
       }
@@ -350,7 +456,7 @@ export default function SubmissionsClient({ studentWorks }: SubmissionsClientPro
         }));
       }
     },
-    [selectedYear, supabase],
+    [backendConfig, selectedYear, submissionsReadOnly, supabase],
   );
 
   useEffect(() => {
@@ -489,6 +595,11 @@ export default function SubmissionsClient({ studentWorks }: SubmissionsClientPro
     <main className={styles.submissionsMain}>
       <div className={styles.container}>
         <h1 className={styles.title}>提出作品一覧</h1>
+        {submissionsReadOnly && (
+          <p className={styles.maintenanceNotice} role="status" data-testid="read-only-notice">
+            メンテナンス中です。紹介文の編集、コメントの投稿・削除はできません。閲覧は可能です。
+          </p>
+        )}
 
         {availableYears.length === 0 ? (
           <div className={styles.noData}>
@@ -567,9 +678,9 @@ export default function SubmissionsClient({ studentWorks }: SubmissionsClientPro
                         <section className={styles.introSection}>
                           <h4 className={styles.sectionTitle}>作者からの紹介</h4>
                           <div className={styles.contentBlock}>
-                            {supabaseMissing ? (
+                            {backendMissing ? (
                               <p className={styles.placeholder}>
-                                Supabaseのanon keyが未設定のため表示できません。
+                                紹介文の設定がないため表示できません。
                               </p>
                             ) : intro ? (
                               <p className={styles.introText} data-testid="work-intro-text">
@@ -583,7 +694,12 @@ export default function SubmissionsClient({ studentWorks }: SubmissionsClientPro
                           </div>
                           <WorkIntroEditor
                             intro={intro}
-                            isDisabled={supabaseMissing}
+                            isDisabled={backendMissing || submissionsReadOnly}
+                            disabledMessage={
+                              submissionsReadOnly
+                                ? 'メンテナンス中のため、紹介文を編集できません。'
+                                : undefined
+                            }
                             onSave={(nextIntro) => saveIntro(work.studentId, nextIntro)}
                           />
                         </section>
@@ -648,8 +764,13 @@ export default function SubmissionsClient({ studentWorks }: SubmissionsClientPro
                 </div>
                 <WorkComments
                   comments={activeComments}
-                  isDisabled={supabaseMissing}
-                  isAdmin={isAdminModeEnabled}
+                  isDisabled={backendMissing || submissionsReadOnly}
+                  disabledMessage={
+                    submissionsReadOnly
+                      ? 'メンテナンス中のため、コメントを投稿できません。'
+                      : undefined
+                  }
+                  isAdmin={isAdminModeEnabled && !submissionsReadOnly}
                   onSubmit={(name, message) =>
                     submitComment(activeCommentWork.studentId, name, message)
                   }

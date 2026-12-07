@@ -37,9 +37,14 @@
     "pretypecheck": "npm run platform:build",
     "typecheck": "npm run sync:content && npm run verify:content && next typegen && tsc --noEmit",
     "pretest": "npm run platform:build",
-    "test": "npm run test:fast",
+    "test": "npm run test:fast && node --test tests/synthetic-student-works-fixture.test.mjs",
     "test:admin-security": "node --import tsx --test --test-concurrency=1 tests/admin-session.test.mjs tests/admin-comment-delete.test.mjs tests/admin-comment-delete-route.test.mjs tests/admin-client-security-contract.test.mjs tests/admin-mode-distinct-secrets.test.mjs tests/admin-comment-delete-route-config.test.mjs",
-    "test:fast": "npm run test:e2e-config && npm run test:admin-security && node scripts/run-node-tests-sequential.mjs tests/course-repository-discovery.test.mjs tests/git-auth-context.test.mjs tests/git-fixture-env.test.mjs tests/git-origin-normalize.test.mjs tests/git-remote-ref.test.mjs tests/platform-workspace-contract.test.mjs tests/sync-course-content-clears-next.test.mjs tests/sync-course-content-deployment-assets.test.mjs tests/sync-course-content-failure-redaction.test.mjs tests/sync-course-content-link-mode.test.mjs tests/sync-course-content-origin-url-normalize.test.mjs tests/sync-course-content-pre-network-repair.test.mjs tests/sync-course-content-private-remote-auth.test.mjs tests/sync-course-content-public-remote.test.mjs tests/sync-course-content-remote-cache.test.mjs tests/tutorial-shots.test.mjs tests/verify-content.test.mjs",
+    "test:submissions-firestore": "node --import tsx --test tests/firebase-credentials.test.mjs tests/student-works-firestore-migration.test.mjs tests/submissions-firestore-routes.test.mjs",
+    "test:firestore-rules": "node scripts/test-firestore-rules.mjs",
+    "test:e2e:submissions": "node scripts/test-submissions-browser.mjs supabase",
+    "test:e2e:firestore": "node scripts/test-firestore-rules.mjs browser",
+    "test:fast": "npm run test:e2e-config && npm run test:admin-security && npm run test:submissions-firestore && node scripts/run-node-tests-sequential.mjs tests/course-repository-discovery.test.mjs tests/git-auth-context.test.mjs tests/git-fixture-env.test.mjs tests/git-origin-normalize.test.mjs tests/git-remote-ref.test.mjs tests/platform-workspace-contract.test.mjs tests/sync-course-content-clears-next.test.mjs tests/sync-course-content-deployment-assets.test.mjs tests/sync-course-content-failure-redaction.test.mjs tests/sync-course-content-link-mode.test.mjs tests/sync-course-content-origin-url-normalize.test.mjs tests/sync-course-content-pre-network-repair.test.mjs tests/sync-course-content-private-remote-auth.test.mjs tests/sync-course-content-public-remote.test.mjs tests/sync-course-content-remote-cache.test.mjs tests/tutorial-shots.test.mjs tests/verify-content.test.mjs",
+    "migrate:student-works": "node --import tsx scripts/migrate-student-works-to-firestore.mjs",
     "test:shared": "npm run test:e2e-config && node scripts/run-node-tests-sequential.mjs tests/git-auth-context.test.mjs tests/git-fixture-env.test.mjs tests/git-origin-normalize.test.mjs tests/git-remote-ref.test.mjs tests/import-asset-resolution.test.mjs tests/sync-course-content-clears-next.test.mjs tests/sync-course-content-link-mode.test.mjs tests/sync-course-content-pre-network-repair.test.mjs tests/sync-course-content-remote-cache.test.mjs tests/tutorial-shots.test.mjs && node scripts/run-tutorial-shot-editor-flow-tests.mjs",
     "preverify:repeat-clean": "npm run platform:build",
     "verify:repeat-clean": "node scripts/run-repeat-clean-test.mjs",
@@ -73,8 +78,9 @@
     "@metyatech/course-docs-platform": "0.0.0",
     "@supabase/supabase-js": "^2.49.1",
     "dotenv": "^17.2.3",
+    "firebase-admin": "^14.5.1",
     "konva": "^10.2.3",
-    "next": "^15.5.27",
+    "next": "15.5.29",
     "nextra": "^4.6.1",
     "nextra-theme-docs": "^4.6.1",
     "react": "^19.2.3",
@@ -85,6 +91,7 @@
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.11.1",
+    "@firebase/rules-unit-testing": "^6.0.0",
     "@playwright/test": "^1.63.0",
     "@types/node": "^25.0.9",
     "@types/react": "^19.2.9",
@@ -93,19 +100,20 @@
     "ajv-formats": "^3.0.1",
     "cross-env": "^10.1.0",
     "eslint": "^9.39.5",
-    "eslint-config-next": "^15.5.27",
+    "eslint-config-next": "15.5.29",
     "eslint-config-prettier": "^10.0.1",
     "husky": "^9.1.7",
     "lint-staged": "^16.2.7",
+    "monaco-editor": "0.55.1",
     "pagefind": "^1.4.0",
     "patch-package": "^8.0.0",
     "prettier": "^3.4.2",
-    "tsx": "^4.20.0",
-    "typescript": "^5.9.3",
-    "yaml": "2.8.3",
     "remark-mdx": "^3.1.1",
     "remark-parse": "^11.0.0",
-    "unified": "^11.0.5"
+    "tsx": "^4.20.0",
+    "typescript": "^5.9.3",
+    "unified": "^11.0.5",
+    "yaml": "2.8.3"
   },
   "optionalDependencies": {
     "@pagefind/darwin-arm64": "1.5.0",
@@ -151,14 +159,19 @@
     "@chevrotain/utils": "11.1.2",
     "@mermaid-js/parser": "1.1.0",
     "@xmldom/xmldom": "0.9.12",
-    "brace-expansion": "2.1.7",
+    "brace-expansion": "5.0.12",
     "chevrotain": "11.1.2",
-    "dompurify": "3.4.16",
+    "dompurify": "3.5.1",
     "flatted": "3.4.2",
     "lodash": "4.18.1",
     "lodash-es": "4.18.1",
     "mermaid": "11.17.2",
-    "minimatch": "9.0.9",
+    "minimatch": {
+      ".": "11.0.10",
+      "brace-expansion": "5.0.12"
+    },
+    "katex": "0.18.2",
+    "@grpc/grpc-js": "1.14.7",
     "micromatch": {
       "picomatch": "2.3.2"
     },
@@ -175,11 +188,17 @@
     "tinyglobby": {
       "picomatch": "4.0.4"
     },
-    "yaml": "2.8.3"
+    "yaml": "2.8.3",
+    "cross-spawn": "7.1.2",
+    "fast-uri": "3.1.9",
+    "zod": "4.6.7"
   },
   "allowScripts": {
+    "@firebase/util@1.15.3": true,
     "esbuild@0.28.1": true,
+    "protobufjs@7.6.6": true,
     "unrs-resolver@1.11.1": true,
-    "github:metyatech/exercise-module#3df39972c1785932717216afd6e95056455e15ff": true
+    "github:metyatech/exercise-module#3df39972c1785932717216afd6e95056455e15ff": true,
+    "github:metyatech/code-preview#10def5d3c1a1a86dd8209f0db4291f45c625822f": true
   }
 }

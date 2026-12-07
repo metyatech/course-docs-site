@@ -50,6 +50,7 @@ const approvedWaivers = [
 ];
 
 const readWaiverDefinition = async () => JSON.parse(await readFile(waiversPath, "utf8"));
+const syntheticWaiverDefinition = { schemaVersion: 1, waivers: approvedWaivers };
 const bracesWaiverDefinition = {
   schemaVersion: 1,
   waivers: [approvedWaivers[0]],
@@ -99,7 +100,7 @@ const combinedApprovedReport = () => {
 
 const evaluate = async (report, overrides = {}) =>
   evaluateAuditReport(report, {
-    waivers: await readWaiverDefinition(),
+    waivers: syntheticWaiverDefinition,
     installedVersions: { braces: ["3.0.3"], katex: ["0.16.47"] },
     latestVersion: "3.0.3",
     today: "2026-10-03",
@@ -138,15 +139,24 @@ const parsePatchFileName = (fileName) => {
 test("dependency versions and patch installation stay pinned", async () => {
   const pkg = JSON.parse(await readFile(packageJsonPath, "utf8"));
 
-  assert.equal(pkg.dependencies.next, "^15.5.27");
-  assert.equal(pkg.devDependencies["eslint-config-next"], "^15.5.27");
+  assert.equal(pkg.dependencies.next, "15.5.29");
+  assert.equal(pkg.devDependencies["eslint-config-next"], "15.5.29");
   assert.equal(pkg.dependencies.sharp, "^0.35.5");
+  assert.equal(pkg.devDependencies["monaco-editor"], "0.55.1");
   assert.equal(pkg.overrides.mermaid, "11.17.2");
-  assert.equal(pkg.overrides.dompurify, "3.4.16");
+  assert.equal(pkg.overrides.dompurify, "3.5.1");
   assert.equal(pkg.overrides["@xmldom/xmldom"], "0.9.12");
-  assert.equal(pkg.overrides["brace-expansion"], "2.1.7");
+  assert.equal(pkg.overrides["brace-expansion"], "5.0.12");
   const lock = JSON.parse(await readFile(packageLockPath, "utf8"));
-  assert.equal(lock.packages["node_modules/brace-expansion"].version, "2.1.7");
+  assert.equal(lock.packages[""].devDependencies["monaco-editor"], "0.55.1");
+  assert.equal(lock.packages["node_modules/monaco-editor"].version, "0.55.1");
+  assert.equal(
+    lock.packages["node_modules/@monaco-editor/react"].peerDependencies["monaco-editor"],
+    ">= 0.25.0 < 1",
+  );
+  assert.equal(lock.packages["node_modules/brace-expansion"].version, "5.0.12");
+  assert.equal(pkg.overrides.katex, "0.18.2");
+  assert.equal(lock.packages["node_modules/katex"].version, "0.18.2");
   assert.equal(lock.packages["node_modules/source-map-js"].version, "1.2.2");
   assert.equal(pkg.overrides.postcss, "8.5.28");
   assert.equal(pkg.overrides["source-map-js"], "1.2.2");
@@ -156,8 +166,9 @@ test("dependency versions and patch installation stay pinned", async () => {
 
 test("dependency audit accepts multiple exact structured waivers", async () => {
   const definition = await readWaiverDefinition();
+  assert.deepEqual(definition, { schemaVersion: 1, waivers: [] });
   assert.deepEqual(
-    validateWaivers(definition),
+    validateWaivers(syntheticWaiverDefinition),
     new Map(approvedWaivers.map((waiver) => [waiver.advisorySource, waiver])),
   );
 
@@ -229,7 +240,7 @@ test("dependency audit passes a clean report only when there are no waivers", as
 });
 
 test("dependency audit rejects a stale waiver when the report is clean", async () => {
-  const result = await evaluate(auditReport({}));
+  const result = await evaluate(auditReport({}), { waivers: syntheticWaiverDefinition });
   assert.equal(result.ok, false);
   assert.match(result.reason, /waiver.*no longer needed/iu);
   assert.equal(result.unwaivedAdvisories, 0);
@@ -243,7 +254,7 @@ test("dependency audit rejects malformed waiver definitions even for a clean rep
   assert.match(result.reason, /waiver/i);
 });
 
-test("dependency audit passes the two expected root advisories", async () => {
+test("dependency audit fixtures exercise exact historical waiver matching", async () => {
   const result = await evaluate(combinedApprovedReport());
   assert.equal(result.ok, true, result.reason);
   assert.deepEqual(result.rootSources, [1240992, 1241206]);
@@ -343,7 +354,7 @@ test("dependency audit rejects mismatched KaTeX report metadata", async () => {
 });
 
 test("dependency audit rejects a temporary expired-date mutation", async () => {
-  const waivers = await readWaiverDefinition();
+  const waivers = structuredClone(syntheticWaiverDefinition);
   waivers.waivers[1].expiresOn = "2026-10-05";
   const result = await evaluate(combinedApprovedReport(), {
     waivers,
@@ -434,9 +445,12 @@ test("npm version and install-script approvals are strict and version-pinned", a
     onFail: "error",
   });
   assert.deepEqual(pkg.allowScripts, {
+    "@firebase/util@1.15.3": true,
     "esbuild@0.28.1": true,
+    "protobufjs@7.6.6": true,
     "unrs-resolver@1.11.1": true,
     "github:metyatech/exercise-module#3df39972c1785932717216afd6e95056455e15ff": true,
+    "github:metyatech/code-preview#10def5d3c1a1a86dd8209f0db4291f45c625822f": true,
   });
   assert.match(npmrc, /^strict-allow-scripts=true$/m);
 });
@@ -517,4 +531,24 @@ test("Nextra Git timestamp warning patch only suppresses synced content warnings
     patch.includes("if (!isSyncedContentPath)"),
     "The Nextra patch must keep warnings for non-content timestamp lookup failures.",
   );
+});
+
+test("Nextra theme config accepts omitted children but keeps other props strict", async () => {
+  const { z } = await import("zod");
+  const schema = z.strictObject({
+    children: z.custom(() => true),
+    pageMap: z.array(z.unknown()),
+    darkMode: z.boolean(),
+  });
+  const themeConfig = { pageMap: [], darkMode: true };
+
+  assert.equal(schema.safeParse(themeConfig).success, false);
+  assert.equal(schema.omit({ children: true }).safeParse(themeConfig).success, true);
+  assert.equal(
+    schema.omit({ children: true }).safeParse({ ...themeConfig, darkMode: "invalid" }).success,
+    false,
+  );
+
+  const patch = await readFile(path.join(patchesDir, "nextra-theme-docs+4.6.1.patch"), "utf8");
+  assert.match(patch, /LayoutPropsSchema\.omit\(\{ children: true \}\)\.safeParse\(themeConfig\)/u);
 });

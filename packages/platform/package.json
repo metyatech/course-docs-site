@@ -41,7 +41,6 @@
     "./next-app/mdx-page": "./dist/next-app/mdx-page.js",
     "./next-app/middleware": "./dist/next-app/middleware.js",
     "./next-app/download-asset-route": "./dist/next-app/download-asset-route.js",
-    "./next-app/admin-comment-delete-route": "./dist/next-app/admin-comment-delete-route.js",
     "./learning-v2/compiler": "./dist/learning-v2/compiler.js",
     "./learning-v2/runtime": "./dist/learning-v2/runtime/index.js",
     "./shared/course-asset-config": "./dist/shared/course-asset-config.js",
@@ -61,8 +60,9 @@
     "prepare": "npm run build"
   },
   "dependencies": {
-    "@metyatech/code-preview": "github:metyatech/code-preview#main",
+    "@metyatech/code-preview": "github:metyatech/code-preview#10def5d3c1a1a86dd8209f0db4291f45c625822f",
     "@metyatech/exercise": "github:metyatech/exercise-module#3df39972c1785932717216afd6e95056455e15ff",
+    "firebase": "^13.4.0",
     "@re-dev/react-truncate": "^0.5.2",
     "@supabase/supabase-js": "^2.49.1",
     "lucide-react": "^0.563.0",
@@ -81,8 +81,8 @@
     "@types/node": "^25.0.9",
     "@types/react": "^19.2.9",
     "@types/react-dom": "^19.2.3",
-    "@typescript-eslint/eslint-plugin": "^8.70.0",
-    "@typescript-eslint/parser": "^8.70.0",
+    "@typescript-eslint/eslint-plugin": "8.74.0",
+    "@typescript-eslint/parser": "8.74.0",
     "eslint": "^9.39.5",
     "eslint-config-prettier": "^10.1.8",
     "eslint-plugin-prettier": "^5.5.5",
@@ -91,13 +91,13 @@
     "globals": "^17.3.0",
     "husky": "^9.1.7",
     "lint-staged": "^16.2.7",
-    "next": "^15.5.27",
+    "next": "15.5.29",
     "nextra": "^4.6.1",
     "nextra-theme-docs": "^4.6.1",
     "prettier": "^3.8.1",
     "react": "^19.2.3",
     "typescript": "^5.9.3",
-    "typescript-eslint": "^8.70.0"
+    "typescript-eslint": "8.74.0"
   },
   "lint-staged": {
     "src/**/*.{ts,tsx}": [
@@ -120,11 +120,11 @@
     "@mermaid-js/parser": "1.1.0",
     "@xmldom/xmldom": "0.9.12",
     "chevrotain": "11.1.2",
-    "dompurify": "3.4.16",
+    "dompurify": "3.5.1",
     "lodash": "4.18.1",
     "lodash-es": "4.18.1",
     "mermaid": "11.17.2",
-    "minimatch": "10.2.5",
+    "minimatch": "11.0.8",
     "qs": ">=6.14.2",
     "serialize-javascript": "7.0.5",
     "speech-rule-engine": "5.0.0-rc.4"

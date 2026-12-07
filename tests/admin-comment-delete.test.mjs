@@ -131,7 +131,7 @@ test("不正ID: extremely long id is rejected with 400", async () => {
 
 test("missing supabase returns 500", async () => {
   const handler = createAdminCommentDeleteHandler({ createSupabase: () => null });
-  const result = await handler.deleteComment(validId);
+  const result = await handler.deleteComment(validId, { year: "2025", studentId: "student-a" });
   assert.equal(result.ok, false);
   if (!result.ok) {
     assert.equal(result.status, 500);
@@ -147,7 +147,7 @@ test("Supabase失敗500: error response sanitises Supabase error fields", async 
     code: "XX001",
   });
   const handler = createAdminCommentDeleteHandler({ createSupabase: () => supabase });
-  const result = await handler.deleteComment(validId);
+  const result = await handler.deleteComment(validId, { year: "2025", studentId: "student-a" });
   assert.equal(result.ok, false);
   if (!result.ok) {
     assert.equal(result.status, 500);
@@ -163,7 +163,7 @@ test("Supabase失敗500: thrown error is also sanitised", async () => {
   const handler = createAdminCommentDeleteHandler({
     createSupabase: () => buildThrowingSupabase(),
   });
-  const result = await handler.deleteComment(validId);
+  const result = await handler.deleteComment(validId, { year: "2025", studentId: "student-a" });
   assert.equal(result.ok, false);
   if (!result.ok) {
     assert.equal(result.status, 500);
@@ -175,7 +175,7 @@ test("Supabase失敗500: thrown error is also sanitised", async () => {
 test("対象なし404: supabase returns empty data", async () => {
   const supabase = buildSuccessSupabase([]);
   const handler = createAdminCommentDeleteHandler({ createSupabase: () => supabase });
-  const result = await handler.deleteComment(validId);
+  const result = await handler.deleteComment(validId, { year: "2025", studentId: "student-a" });
   assert.equal(result.ok, false);
   if (!result.ok) {
     assert.equal(result.status, 404);
@@ -186,18 +186,42 @@ test("対象なし404: supabase returns empty data", async () => {
 test("正常IDで削除成功: valid id returns ok", async () => {
   const supabase = buildSuccessSupabase([validId]);
   const handler = createAdminCommentDeleteHandler({ createSupabase: () => supabase });
-  const result = await handler.deleteComment(validId);
+  const result = await handler.deleteComment(validId, { year: "2025", studentId: "student-a" });
   assert.equal(result.ok, true);
 });
 
 test("deleteComment scopes by id via the .eq() filter", async () => {
   const supabase = buildSuccessSupabase([validId]);
   const handler = createAdminCommentDeleteHandler({ createSupabase: () => supabase });
-  await handler.deleteComment(validId);
+  await handler.deleteComment(validId, { year: "2025", studentId: "student-a" });
   const eqCall = supabase._callLog.find((entry) => entry && entry.op === "eq");
   assert.ok(eqCall, "expected an eq() call");
   assert.equal(eqCall.column, "id");
   assert.equal(eqCall.value, validId);
+  const scopedFilters = supabase._callLog.filter((entry) => entry && entry.op === "eq");
+  assert.deepEqual(
+    scopedFilters.map(({ column, value }) => [column, value]),
+    [
+      ["id", validId],
+      ["year", "2025"],
+      ["student_id", "student-a"],
+    ],
+  );
+});
+
+test("Firebase deletion passes an explicit year and student scope and reports not found on mismatch", async () => {
+  await withEnv("SUBMISSIONS_BACKEND", "firebase", async () => {
+    let received;
+    const handler = createAdminCommentDeleteHandler({
+      deleteFirebaseComment: async (...args) => {
+        received = args;
+        return false;
+      },
+    });
+    const result = await handler.deleteComment(validId, { year: "2025", studentId: "student-a" });
+    assert.deepEqual(received, [validId, { year: "2025", studentId: "student-a" }]);
+    assert.deepEqual(result, { ok: false, error: "Comment not found", status: 404 });
+  });
 });
 
 test("Cookieなし: a missing cookie value is rejected by the session validator", async () => {

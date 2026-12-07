@@ -9,6 +9,7 @@ import type { WorkComment } from './work-data-mappers.js';
 type WorkCommentsProps = {
   comments: WorkComment[];
   isDisabled: boolean;
+  disabledMessage?: string;
   isAdmin: boolean;
   onSubmit: (name: string, message: string) => Promise<void>;
   onDelete: (commentId: string, studentId: string) => Promise<void>;
@@ -22,6 +23,7 @@ const NAME_EVENT = 'work-comment-display-name';
 export default function WorkComments({
   comments,
   isDisabled,
+  disabledMessage,
   isAdmin,
   onSubmit,
   onDelete,
@@ -151,7 +153,11 @@ export default function WorkComments({
             data-testid="comment-message"
           />
           {formError && <p className={styles.formError}>{formError}</p>}
-          {isDisabled && <p className={styles.formError}>コメント機能がまだ設定されていません。</p>}
+          {isDisabled && (
+            <p className={styles.formError}>
+              {disabledMessage ?? 'コメント機能がまだ設定されていません。'}
+            </p>
+          )}
           <div className={styles.commentComposerActions}>
             <span className={styles.commentCounter}>{MAX_COMMENT_LENGTH - message.length}</span>
             <button

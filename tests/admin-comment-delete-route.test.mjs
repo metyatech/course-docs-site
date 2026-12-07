@@ -6,6 +6,9 @@ import {
   signAdminSession,
 } from "../src/lib/admin/session.ts";
 
+const createRoute = (options = {}) =>
+  createAdminCommentDeleteRoute({ isValidScope: async () => true, ...options });
+
 const SIGNING_SECRET = "unit-test-route-signing-secret-please-ignore";
 
 const enc = new TextEncoder();
@@ -71,7 +74,7 @@ const withEnv = (name, value, fn) => {
 };
 
 const buildRequest = ({
-  url = "https://example.com/api/admin/comments/abc-123",
+  url = "https://example.com/api/admin/comments/abc-123?year=2025&studentId=student-a",
   headers = {},
 } = {}) => new Request(url, { method: "DELETE", headers });
 
@@ -92,13 +95,13 @@ const callLog = () => {
 
 test("createAdminCommentDeleteRoute is a function factory returning a handler", () => {
   assert.equal(typeof createAdminCommentDeleteRoute, "function");
-  const handler = createAdminCommentDeleteRoute({ deleteComment: noopDelete });
+  const handler = createRoute({ deleteComment: noopDelete });
   assert.equal(typeof handler, "function");
 });
 
 test("same-origin fail → 403", async () => {
   const deleteLog = callLog();
-  const handler = createAdminCommentDeleteRoute({
+  const handler = createRoute({
     isSameOriginMutation: () => false,
     getCookieValue: async () => "some-cookie",
     isAdminSessionValid: async () => true,
@@ -116,7 +119,7 @@ test("same-origin fail → 403", async () => {
 
 test("no cookie → 401", async () => {
   const deleteLog = callLog();
-  const handler = createAdminCommentDeleteRoute({
+  const handler = createRoute({
     isSameOriginMutation: () => true,
     getCookieValue: () => undefined,
     isAdminSessionValid: async () => false,
@@ -137,7 +140,7 @@ test("only x-admin-token header → 401 (legacy header does not satisfy session 
     const deleteLog = callLog();
     const legacyHeader = "user-supplied-token";
     let observedCookie;
-    const handler = createAdminCommentDeleteRoute({
+    const handler = createRoute({
       isSameOriginMutation: () => true,
       getCookieValue: () => undefined, // no cookie at all
       isAdminSessionValid: async (cookie) => {
@@ -158,7 +161,7 @@ test("only x-admin-token header → 401 (legacy header does not satisfy session 
 
 test('"a.b" cookie equivalent → 401', async () => {
   const deleteLog = callLog();
-  const handler = createAdminCommentDeleteRoute({
+  const handler = createRoute({
     isSameOriginMutation: () => true,
     getCookieValue: () => "a.b",
     isAdminSessionValid: async (cookie) => {
@@ -181,7 +184,7 @@ test("tampered cookie → 401", async () => {
     const deleteLog = callLog();
     const valid = await signShortCookie(1_700_000_000, 60);
     const tampered = tamperBody(valid);
-    const handler = createAdminCommentDeleteRoute({
+    const handler = createRoute({
       isSameOriginMutation: () => true,
       getCookieValue: () => tampered,
       isAdminSessionValid: async (cookie) => {
@@ -204,7 +207,7 @@ test("expired cookie → 401", async () => {
   await withEnv("ADMIN_SESSION_SECRET", SIGNING_SECRET, async () => {
     const deleteLog = callLog();
     const expired = await signShortCookie(1_700_000_000, 60);
-    const handler = createAdminCommentDeleteRoute({
+    const handler = createRoute({
       isSameOriginMutation: () => true,
       getCookieValue: () => expired,
       isAdminSessionValid: async (cookie) => {
@@ -225,7 +228,7 @@ test("expired cookie → 401", async () => {
 
 test("comment moderation disabled → 403", async () => {
   const deleteLog = callLog();
-  const handler = createAdminCommentDeleteRoute({
+  const handler = createRoute({
     isSameOriginMutation: () => true,
     getCookieValue: async () => "valid",
     isAdminSessionValid: async () => true,
@@ -242,7 +245,7 @@ test("comment moderation disabled → 403", async () => {
 });
 
 test("invalid comment id from delete handler (400) → Route returns 400", async () => {
-  const handler = createAdminCommentDeleteRoute({
+  const handler = createRoute({
     isSameOriginMutation: () => true,
     getCookieValue: async () => "valid",
     isAdminSessionValid: async () => true,
@@ -259,7 +262,7 @@ test("invalid comment id from delete handler (400) → Route returns 400", async
 
 test("successful delete → 200 { ok: true }", async () => {
   const deleteLog = callLog();
-  const handler = createAdminCommentDeleteRoute({
+  const handler = createRoute({
     isSameOriginMutation: () => true,
     getCookieValue: async () => "valid",
     isAdminSessionValid: async () => true,
@@ -277,7 +280,7 @@ test("successful delete → 200 { ok: true }", async () => {
 });
 
 test("not found → 404 { error: 'Comment not found' }", async () => {
-  const handler = createAdminCommentDeleteRoute({
+  const handler = createRoute({
     isSameOriginMutation: () => true,
     getCookieValue: async () => "valid",
     isAdminSessionValid: async () => true,
@@ -293,7 +296,7 @@ test("not found → 404 { error: 'Comment not found' }", async () => {
 });
 
 test("Supabase failure → 500 { error: 'Failed to delete comment' }", async () => {
-  const handler = createAdminCommentDeleteRoute({
+  const handler = createRoute({
     isSameOriginMutation: () => true,
     getCookieValue: async () => "valid",
     isAdminSessionValid: async () => true,
@@ -314,7 +317,7 @@ test("all responses have Cache-Control: no-store across status codes", async () 
       status: 200,
       body: { ok: true },
       factory: (dl) =>
-        createAdminCommentDeleteRoute({
+        createRoute({
           isSameOriginMutation: () => true,
           getCookieValue: async () => "valid",
           isAdminSessionValid: async () => true,
@@ -326,7 +329,7 @@ test("all responses have Cache-Control: no-store across status codes", async () 
       status: 401,
       body: { error: "Unauthorized" },
       factory: () =>
-        createAdminCommentDeleteRoute({
+        createRoute({
           isSameOriginMutation: () => true,
           getCookieValue: () => undefined,
           isAdminSessionValid: async () => false,
@@ -338,7 +341,7 @@ test("all responses have Cache-Control: no-store across status codes", async () 
       status: 403,
       body: { error: "Forbidden" },
       factory: () =>
-        createAdminCommentDeleteRoute({
+        createRoute({
           isSameOriginMutation: () => false,
           getCookieValue: async () => "valid",
           isAdminSessionValid: async () => true,
@@ -350,7 +353,7 @@ test("all responses have Cache-Control: no-store across status codes", async () 
       status: 400,
       body: { error: "Invalid comment id" },
       factory: () =>
-        createAdminCommentDeleteRoute({
+        createRoute({
           isSameOriginMutation: () => true,
           getCookieValue: async () => "valid",
           isAdminSessionValid: async () => true,
@@ -362,7 +365,7 @@ test("all responses have Cache-Control: no-store across status codes", async () 
       status: 404,
       body: { error: "Comment not found" },
       factory: () =>
-        createAdminCommentDeleteRoute({
+        createRoute({
           isSameOriginMutation: () => true,
           getCookieValue: async () => "valid",
           isAdminSessionValid: async () => true,
@@ -374,7 +377,7 @@ test("all responses have Cache-Control: no-store across status codes", async () 
       status: 500,
       body: { error: "Failed to delete comment" },
       factory: () =>
-        createAdminCommentDeleteRoute({
+        createRoute({
           isSameOriginMutation: () => true,
           getCookieValue: async () => "valid",
           isAdminSessionValid: async () => true,
@@ -402,7 +405,7 @@ test("all responses have Cache-Control: no-store across status codes", async () 
 
 test("delete handler is NOT called on 401 (session failure)", async () => {
   const deleteLog = callLog();
-  const handler = createAdminCommentDeleteRoute({
+  const handler = createRoute({
     isSameOriginMutation: () => true,
     getCookieValue: () => undefined,
     isAdminSessionValid: async () => false,
@@ -416,7 +419,7 @@ test("delete handler is NOT called on 401 (session failure)", async () => {
 
 test("delete handler is NOT called on 403 (same-origin failure)", async () => {
   const deleteLog = callLog();
-  const handler = createAdminCommentDeleteRoute({
+  const handler = createRoute({
     isSameOriginMutation: () => false,
     getCookieValue: async () => "valid",
     isAdminSessionValid: async () => true,
@@ -430,7 +433,7 @@ test("delete handler is NOT called on 403 (same-origin failure)", async () => {
 
 test("delete handler is NOT called on 403 (capability disabled)", async () => {
   const deleteLog = callLog();
-  const handler = createAdminCommentDeleteRoute({
+  const handler = createRoute({
     isSameOriginMutation: () => true,
     getCookieValue: async () => "valid",
     isAdminSessionValid: async () => true,
@@ -442,9 +445,41 @@ test("delete handler is NOT called on 403 (capability disabled)", async () => {
   assert.equal(deleteLog.calls.length, 0);
 });
 
+test("read-only maintenance mode returns 503 no-store and never deletes", async () => {
+  const deleteLog = callLog();
+  const handler = createRoute({
+    isSameOriginMutation: () => true,
+    isReadOnly: () => true,
+    getCookieValue: () => "valid",
+    isAdminSessionValid: async () => true,
+    isAdminCommentModerationEnabled: () => true,
+    deleteComment: deleteLog.deleteComment,
+  });
+  const response = await handler(buildRequest(), okContext());
+  assert.equal(response.status, 503);
+  assert.equal(response.headers.get("cache-control"), "no-store");
+  assert.equal(deleteLog.calls.length, 0);
+});
+
+test("invalid year/student scope is rejected before the delete operation", async () => {
+  const deleteLog = callLog();
+  const handler = createRoute({
+    isSameOriginMutation: () => true,
+    getCookieValue: () => "valid",
+    isAdminSessionValid: async () => true,
+    isAdminCommentModerationEnabled: () => true,
+    isValidScope: async () => false,
+    deleteComment: deleteLog.deleteComment,
+  });
+  const response = await handler(buildRequest(), okContext());
+  assert.equal(response.status, 400);
+  assert.equal(response.headers.get("cache-control"), "no-store");
+  assert.equal(deleteLog.calls.length, 0);
+});
+
 test("processing order: same-origin → session → capability → delete", async () => {
   const order = [];
-  const handler = createAdminCommentDeleteRoute({
+  const handler = createRoute({
     isSameOriginMutation: () => {
       order.push("same-origin");
       return false; // fail at the first gate
@@ -471,7 +506,7 @@ test("processing order: same-origin → session → capability → delete", asyn
 
   // Now pass same-origin, fail at session.
   order.length = 0;
-  const handler2 = createAdminCommentDeleteRoute({
+  const handler2 = createRoute({
     isSameOriginMutation: () => {
       order.push("same-origin");
       return true;
@@ -498,7 +533,7 @@ test("processing order: same-origin → session → capability → delete", asyn
 
   // Now pass same-origin + session, fail at capability.
   order.length = 0;
-  const handler3 = createAdminCommentDeleteRoute({
+  const handler3 = createRoute({
     isSameOriginMutation: () => {
       order.push("same-origin");
       return true;
@@ -525,7 +560,7 @@ test("processing order: same-origin → session → capability → delete", asyn
 
   // Finally, all gates pass and delete is invoked last.
   order.length = 0;
-  const handler4 = createAdminCommentDeleteRoute({
+  const handler4 = createRoute({
     isSameOriginMutation: () => {
       order.push("same-origin");
       return true;
@@ -559,7 +594,7 @@ test("real session integration: a valid cookie is accepted by the real validator
   // not depend on ADMIN_MODE_TOKEN, the active site config, or
   // isAdminModeConfigured() — only on the cryptographic session check.
   const cookie = await signAdminSession(SIGNING_SECRET);
-  const handler = createAdminCommentDeleteRoute({
+  const handler = createRoute({
     isSameOriginMutation: () => true,
     getCookieValue: () => cookie,
     isAdminSessionValid: (value) => isSignedAdminSessionValid(value, SIGNING_SECRET),
@@ -579,7 +614,7 @@ test("real session integration: an expired cookie is rejected by the real valida
   // the injected real validator rejects it because of expiry (not because of a
   // bad/invalid site configuration).
   const expired = await signShortCookie(1_700_000_000, 60);
-  const handler = createAdminCommentDeleteRoute({
+  const handler = createRoute({
     isSameOriginMutation: () => true,
     getCookieValue: () => expired,
     isAdminSessionValid: (value) => isSignedAdminSessionValid(value, SIGNING_SECRET),
