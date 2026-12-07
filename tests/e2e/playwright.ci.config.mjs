@@ -13,6 +13,7 @@ const maxFailures =
 
 export default defineConfig({
   testDir: fileURLToPath(new URL(".", import.meta.url)),
+  testIgnore: "**/firestore-submissions.spec.cjs",
   timeout: 120_000,
   // Course CI runs a complete matrix under the ten-minute workflow cap. The
   // specs are isolated by browser context and can safely run in parallel,

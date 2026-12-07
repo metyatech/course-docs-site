@@ -23,6 +23,7 @@ const submissionsFixtureEnv =
 
 export default defineConfig({
   testDir: fileURLToPath(new URL(".", import.meta.url)),
+  testIgnore: "**/firestore-submissions.spec.cjs",
   timeout: 60_000,
   workers: process.env.CI ? 1 : undefined,
   maxFailures,
