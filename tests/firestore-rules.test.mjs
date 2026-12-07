@@ -10,6 +10,7 @@ import { collection, doc, getDoc, getDocs, setDoc, updateDoc } from "firebase/fi
 import { deleteApp, getApps, initializeApp } from "firebase-admin/app";
 import { getFirestore } from "firebase-admin/firestore";
 import { makeFirestoreTarget } from "../scripts/migrate-student-works-to-firestore.mjs";
+import { deleteFirebaseCommentRecord } from "../src/lib/admin/comment-delete.ts";
 import {
   createCommentPostHandler,
   createIntroPostHandler,
@@ -111,6 +112,66 @@ test("migration target discovers a missing year parent through its subcollection
     }
   }
 });
+
+test("Firebase admin comment deletion is scoped to the matching student", async () => {
+  assert.match(process.env.FIRESTORE_EMULATOR_HOST ?? "", /^(127\.0\.0\.1|localhost):\d+$/u);
+  assert.equal(
+    getApps().some((app) => app.name === "admin-comment-delete-emulator-contract"),
+    false,
+  );
+
+  const app = initializeApp({ projectId }, "admin-comment-delete-emulator-contract");
+  const firestore = getFirestore(app);
+  const courseId = "course-admin-comment-delete-contract";
+  const year = "2025";
+  const commentId = "comment-scoped-delete";
+  const commentRef = firestore.doc(`courses/${courseId}/years/${year}/comments/${commentId}`);
+  const original = {
+    student_id: "student-delete-target",
+    author_name: "Synthetic fixture",
+    message: "Synthetic comment retained on scope mismatch",
+    created_at: "2025-01-02T03:04:05.000Z",
+    nested: { marker: "preserve-value" },
+  };
+
+  try {
+    await commentRef.set(original);
+    assert.equal(
+      await deleteFirebaseCommentRecord(firestore, courseId, commentId, {
+        year,
+        studentId: original.student_id,
+      }),
+      true,
+    );
+    assert.equal((await commentRef.get()).exists, false);
+
+    await commentRef.set(original);
+    assert.equal(
+      await deleteFirebaseCommentRecord(firestore, courseId, commentId, {
+        year,
+        studentId: "different-student",
+      }),
+      false,
+    );
+    const retained = await commentRef.get();
+    assert.equal(retained.exists, true);
+    assert.deepEqual(retained.data(), original);
+
+    await commentRef.delete();
+    assert.equal(
+      await deleteFirebaseCommentRecord(firestore, courseId, commentId, {
+        year,
+        studentId: original.student_id,
+      }),
+      false,
+    );
+    assert.equal((await commentRef.get()).exists, false);
+  } finally {
+    await commentRef.delete().catch(() => undefined);
+    await deleteApp(app);
+  }
+});
+
 test("Firebase submission API writes intros and comments through the Admin SDK emulator", async () => {
   assert.match(process.env.FIRESTORE_EMULATOR_HOST ?? "", /^(127\.0\.0\.1|localhost):\d+$/u);
   assert.equal(

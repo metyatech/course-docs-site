@@ -1,10 +1,24 @@
 import { createClient } from "@supabase/supabase-js";
+import type { Firestore } from "firebase-admin/firestore";
 import { getAdminFirestore, submissionsPath } from "../submissions/firestore";
 import { getSubmissionsBackend, getSubmissionsCourseId } from "../submissions/config";
 
 export type AdminSupabaseClient = ReturnType<typeof createClient>;
 export type AdminSupabaseFactory = () => AdminSupabaseClient | null;
 export type DeleteCommentScope = { year: string; studentId: string };
+
+export const deleteFirebaseCommentRecord = async (
+  firestore: Firestore,
+  courseId: string,
+  commentId: string,
+  scope: DeleteCommentScope,
+): Promise<boolean> => {
+  const ref = firestore.doc(`${submissionsPath(courseId, scope.year, "comments")}/${commentId}`);
+  const snapshot = await ref.get();
+  if (!snapshot.exists || snapshot.data()?.student_id !== scope.studentId) return false;
+  await ref.delete();
+  return true;
+};
 
 const getDefaultSupabaseFactory = (): AdminSupabaseFactory => () => {
   const url = (process.env.SUPABASE_URL ?? process.env.NEXT_PUBLIC_SUPABASE_URL ?? "").trim();
@@ -28,16 +42,13 @@ export const createAdminCommentDeleteHandler = (
   const createSupabase = options.createSupabase ?? getDefaultSupabaseFactory();
   const deleteFirebaseComment =
     options.deleteFirebaseComment ??
-    (async (commentId, scope) => {
-      const courseId = await getSubmissionsCourseId();
-      const ref = getAdminFirestore().doc(
-        `${submissionsPath(courseId, scope.year, "comments")}/${commentId}`,
-      );
-      const snapshot = await ref.get();
-      if (!snapshot.exists || snapshot.data()?.student_id !== scope.studentId) return false;
-      await ref.delete();
-      return true;
-    });
+    (async (commentId, scope) =>
+      deleteFirebaseCommentRecord(
+        getAdminFirestore(),
+        await getSubmissionsCourseId(),
+        commentId,
+        scope,
+      ));
   return {
     deleteComment: async (
       commentId: string,
