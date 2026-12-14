@@ -124,8 +124,14 @@ jobs:
       - name: Check formatting
         run: npm run format:check
 
-      - name: Verify (precommit)
-        run: npm run verify:precommit
+      - name: Lint
+        run: npm run lint
+
+      - name: Test
+        run: npm test
+
+      - name: Audit dependencies
+        run: npm run audit:dependencies
 
   build-course:
     needs: [prepare-matrix, platform]

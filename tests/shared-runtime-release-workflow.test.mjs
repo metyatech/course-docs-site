@@ -12,7 +12,6 @@ import {
 
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const readProjectFile = (relativePath) => fs.readFile(path.join(projectRoot, relativePath), "utf8");
-
 test("shared deploy workflow checks out the selected runtime and defaults to production-runtime", async () => {
   const workflow = await readProjectFile(".github/workflows/deploy-course.yml");
   assert.match(
@@ -51,6 +50,95 @@ test("release supports manual dispatch and filters automatic CI completion befor
   );
   assert.match(releaseWorkflow, /TARGET_SHA_INPUT:-\$WORKFLOW_SHA/u);
   assert.equal(parsed.name, "Release shared runtime");
+});
+
+test("release scope gates only the automatic delivery path after existing validation", async () => {
+  const workflow = YAML.parse(
+    await readProjectFile(".github/workflows/release-shared-runtime.yml"),
+  );
+  const preflight = workflow.jobs.preflight;
+  const step = (id) => {
+    const match = preflight.steps.find((candidate) => candidate.id === id);
+    assert.ok(match, `Expected preflight to define the ${id} step.`);
+    return match;
+  };
+  const stepByName = (name) => {
+    const match = preflight.steps.find((candidate) => candidate.name === name);
+    assert.ok(match, `Expected preflight to define the ${name} step.`);
+    return match;
+  };
+
+  assert.equal(preflight.outputs.release_required, "${{ steps.scope.outputs.release_required }}");
+  assert.equal(step("scope").run, "node scripts/classify-shared-runtime-release.mjs");
+  assert.equal(step("scope").env.PREVIOUS_SHA, "${{ steps.release.outputs.previous_sha }}");
+  assert.equal(step("scope").env.TARGET_SHA, "${{ steps.release.outputs.target_sha }}");
+  assert.equal(step("scope").env.RELEASE_EVENT_NAME, "${{ github.event_name }}");
+  assert.ok(step("release").run.includes("^([0-9a-f]{40}|[0-9a-f]{64})$"));
+  assert.match(
+    step("release").run,
+    /actions\/workflows\/ci\.yml\/runs\?head_sha=\$\{TARGET_SHA\}&event=push/u,
+  );
+  assert.match(
+    step("release").run,
+    /repos\/metyatech\/course-docs-site\/git\/ref\/heads\/production-runtime/u,
+  );
+  assert.match(step("release").run, /ref\.ref !== "refs\/heads\/production-runtime"/u);
+  assert.ok(step("release").run.includes("[\\da-f]{40}|[\\da-f]{64}"));
+  assert.match(step("release").run, /\[ "\$PREVIOUS_SHA" = "\$TARGET_SHA" \]/u);
+  assert.match(
+    step("release").run,
+    /git merge-base --is-ancestor "\$PREVIOUS_SHA" "\$TARGET_SHA"/u,
+  );
+  assert.equal(
+    stepByName("Validate release scope result").env.RELEASE_REQUIRED,
+    "${{ steps.scope.outputs.release_required }}",
+  );
+  assert.match(stepByName("Validate release scope result").run, /case "\$RELEASE_REQUIRED" in/u);
+  assert.match(stepByName("Validate release scope result").run, /GITHUB_STEP_SUMMARY/u);
+  assert.ok(
+    preflight.steps.indexOf(step("release")) < preflight.steps.indexOf(step("scope")),
+    "The diff classifier must run after target, CI, pointer, and ancestry validation.",
+  );
+  for (const name of [
+    "Install npm 11.19.1",
+    "Install",
+    "Discover and validate all production callers",
+  ]) {
+    assert.equal(
+      stepByName(name).if,
+      "${{ steps.scope.outputs.release_required == 'true' }}",
+      `${name} must not run for a skipped release.`,
+    );
+  }
+  assert.ok(
+    preflight.steps.indexOf(step("scope")) <
+      preflight.steps.indexOf(stepByName("Install npm 11.19.1")),
+    "Release dependencies must be installed only after the scope decision.",
+  );
+
+  assert.equal(
+    workflow.jobs.deploy.if,
+    "${{ needs.preflight.outputs.release_required == 'true' }}",
+  );
+  assert.match(workflow.jobs.smoke.if, /release_required == 'true'/u);
+  assert.match(workflow.jobs.smoke.if, /needs\.deploy\.result == 'success'/u);
+  assert.match(workflow.jobs["advance-production-runtime"].if, /release_required == 'true'/u);
+  assert.match(
+    workflow.jobs["advance-production-runtime"].if,
+    /needs\.smoke\.result == 'success'/u,
+  );
+  for (const job of [workflow.jobs.smoke, workflow.jobs["advance-production-runtime"]]) {
+    assert.doesNotMatch(job.if, /always\(\)/u);
+  }
+
+  const releaseScript = await readProjectFile("scripts/classify-shared-runtime-release.mjs");
+  assert.match(releaseScript, /shell: false/u);
+  assert.match(
+    releaseScript,
+    /"--raw",\s*"-z",\s*"--no-renames",\s*"--no-ext-diff",\s*"--no-textconv",\s*"--no-abbrev"/u,
+  );
+  assert.match(releaseScript, /baseSha,\s*targetSha,\s*"--"/u);
+  assert.doesNotMatch(releaseScript, /event\.before|HEAD\^|HEAD\^\^/u);
 });
 
 test("release verifies main CI and history, dispatches exact SHA, then smoke-tests before pointer update", async () => {

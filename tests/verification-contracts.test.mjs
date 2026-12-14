@@ -221,16 +221,34 @@ test("format scripts and staged-file tasks have separate responsibilities", asyn
 test("CI checks repository formatting exactly once in site-verify", async () => {
   const workflowText = await readFile(ciWorkflowPath, "utf8");
   const siteVerifyJobText = extractJobBody(workflowText, "site-verify");
+  const platformJobText = extractJobBody(workflowText, "platform");
   const formatCheckCalls = workflowText.match(/run: npm run format:check/g) ?? [];
-  const formatCheckPosition = siteVerifyJobText.indexOf("run: npm run format:check");
-  const verifyPosition = siteVerifyJobText.indexOf("run: npm run verify:precommit");
   const pkg = await readPackageJson();
+  const expectedSiteVerifySteps = [
+    ["Check formatting", "npm run format:check"],
+    ["Lint", "npm run lint"],
+    ["Test", "npm test"],
+    ["Audit dependencies", "npm run audit:dependencies"],
+  ];
 
   assert.equal(formatCheckCalls.length, 1, "CI MUST check repository formatting exactly once.");
-  assert.ok(
-    formatCheckPosition >= 0 && formatCheckPosition < verifyPosition,
-    "The format check MUST run in site-verify before the precommit verification step.",
-  );
+  assert.match(siteVerifyJobText, /^    needs: platform$/mu);
+  let previousStepPosition = -1;
+  for (const [stepName, command] of expectedSiteVerifySteps) {
+    const stepBlock = extractStepByName(siteVerifyJobText, stepName);
+    assert.match(stepBlock, new RegExp(`run: ${escapeRegExp(command)}(?:\\n|$)`));
+    const stepPosition = siteVerifyJobText.indexOf(`      - name: ${stepName}`);
+    assert.ok(
+      stepPosition > previousStepPosition,
+      `${stepName} must follow the previous site-verify step in the expected order.`,
+    );
+    previousStepPosition = stepPosition;
+  }
+  assert.doesNotMatch(siteVerifyJobText, /verify:precommit|platform:verify/u);
+  assert.equal((workflowText.match(/run: npm run platform:verify/g) ?? []).length, 1);
+  assert.equal((workflowText.match(/run: npm run platform:pack:check/g) ?? []).length, 1);
+  assert.match(platformJobText, /run: npm run platform:verify/u);
+  assert.match(platformJobText, /run: npm run platform:pack:check/u);
   assert.doesNotMatch(workflowText, /prettier --write/);
   assert.doesNotMatch(pkg.scripts["verify:precommit"], /format:check/);
 });

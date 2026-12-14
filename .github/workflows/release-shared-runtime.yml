@@ -27,11 +27,13 @@ jobs:
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     outputs:
-      matrix: ${{ steps.discover.outputs.matrix }}
+      matrix: ${{ steps.discover.outputs.matrix || '{"include":[{"siteId":"skipped"}]}' }}
       target_sha: ${{ steps.release.outputs.target_sha }}
       previous_sha: ${{ steps.release.outputs.previous_sha }}
       release_id: ${{ steps.release.outputs.release_id }}
-      site_count: ${{ steps.discover.outputs.site_count }}
+      site_count: ${{ steps.discover.outputs.site_count || '0' }}
+      release_required: ${{ steps.scope.outputs.release_required }}
+      release_reason: ${{ steps.scope.outputs.reason }}
     steps:
       - name: Checkout shared history
         uses: actions/checkout@v6
@@ -46,13 +48,6 @@ jobs:
           node-version: 24
           cache: npm
           cache-dependency-path: package-lock.json
-
-      - name: Install npm 11.19.1
-        run: npm install --global npm@11.19.1
-        working-directory: ${{ runner.temp }}
-
-      - name: Install
-        run: npm ci
 
       - name: Validate release target and production pointer
         id: release
@@ -114,8 +109,54 @@ jobs:
             echo "- Fast-forward: verified"
           } >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Classify net runtime changes
+        id: scope
+        env:
+          RELEASE_EVENT_NAME: ${{ github.event_name }}
+          PREVIOUS_SHA: ${{ steps.release.outputs.previous_sha }}
+          TARGET_SHA: ${{ steps.release.outputs.target_sha }}
+        run: node scripts/classify-shared-runtime-release.mjs
+
+      - name: Validate release scope result
+        env:
+          RELEASE_EVENT_NAME: ${{ github.event_name }}
+          RELEASE_REQUIRED: ${{ steps.scope.outputs.release_required }}
+          RELEASE_REASON: ${{ steps.scope.outputs.reason }}
+        run: |
+          set -euo pipefail
+
+          case "$RELEASE_REQUIRED" in
+            true|false) ;;
+            *) echo "Release scope helper returned an invalid release_required value."; exit 1 ;;
+          esac
+
+          case "$RELEASE_EVENT_NAME:$RELEASE_REQUIRED:$RELEASE_REASON" in
+            "workflow_dispatch:true:manual workflow dispatch requires full release"|\
+            "workflow_run:false:empty net diff from production-runtime to target"|\
+            "workflow_run:false:all net changes are reviewed administrative files"|\
+            "workflow_run:true:runtime or unreviewed net changes require release"|\
+            "workflow_run:true:diff unavailable or malformed; full release required") ;;
+            *) echo "Release scope helper returned an invalid decision or reason."; exit 1 ;;
+          esac
+
+          {
+            echo "## Shared runtime release scope"
+            echo "- Release required: ${RELEASE_REQUIRED}"
+            echo "- Decision: ${RELEASE_REASON}"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Install npm 11.19.1
+        if: ${{ steps.scope.outputs.release_required == 'true' }}
+        run: npm install --global npm@11.19.1
+        working-directory: ${{ runner.temp }}
+
+      - name: Install
+        if: ${{ steps.scope.outputs.release_required == 'true' }}
+        run: npm ci
+
       - name: Discover and validate all production callers
         id: discover
+        if: ${{ steps.scope.outputs.release_required == 'true' }}
         env:
           COURSE_CONTENT_READ_TOKEN: ${{ secrets.COURSE_CONTENT_READ_TOKEN }}
         run: |
@@ -129,6 +170,7 @@ jobs:
 
   deploy:
     needs: preflight
+    if: ${{ needs.preflight.outputs.release_required == 'true' }}
     runs-on: ubuntu-26.04
     timeout-minutes: 45
     strategy:
@@ -154,6 +196,7 @@ jobs:
 
   smoke:
     needs: [preflight, deploy]
+    if: ${{ needs.preflight.outputs.release_required == 'true' && needs.deploy.result == 'success' }}
     runs-on: ubuntu-26.04
     timeout-minutes: 15
     steps:
@@ -187,7 +230,7 @@ jobs:
 
   advance-production-runtime:
     needs: [preflight, deploy, smoke]
-    if: ${{ needs.preflight.result == 'success' && needs.deploy.result == 'success' && needs.smoke.result == 'success' }}
+    if: ${{ needs.preflight.outputs.release_required == 'true' && needs.preflight.result == 'success' && needs.deploy.result == 'success' && needs.smoke.result == 'success' }}
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     steps:
