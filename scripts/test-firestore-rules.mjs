@@ -98,7 +98,7 @@ const args = [
   "--config",
   "firebase.firestore-emulator.json",
   testMode === "browser"
-    ? "node scripts/test-submissions-browser.mjs firebase"
+    ? "node scripts/test-submissions-browser.mjs"
     : "node --import tsx --test tests/firestore-rules.test.mjs",
 ];
 

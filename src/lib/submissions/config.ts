@@ -3,8 +3,6 @@ import { validateFirebaseProjectIds } from "./firebase-credentials";
 const COURSE_ID_PATTERN = /^[A-Za-z0-9_-]{1,128}$/u;
 const GITHUB_REPO_PATTERN = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/u;
 
-export type SubmissionsBackend = "supabase" | "firebase";
-
 export const isSubmissionsReadOnly = () => process.env.SUBMISSIONS_READ_ONLY === "true";
 
 export const getSubmissionsCourseId = async () => {
@@ -17,13 +15,6 @@ export const getSubmissionsCourseId = async () => {
   return courseId;
 };
 
-export const getSubmissionsBackend = (): SubmissionsBackend => {
-  const backend = (process.env.SUBMISSIONS_BACKEND ?? "supabase").trim();
-  if (backend !== "supabase" && backend !== "firebase") {
-    throw new Error("SUBMISSIONS_BACKEND must be supabase or firebase.");
-  }
-  return backend;
-};
 export const getFirebasePublicConfig = () => {
   const projectId = (process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID ?? "").trim();
   validateFirebaseProjectIds(process.env.FIREBASE_PROJECT_ID, projectId);

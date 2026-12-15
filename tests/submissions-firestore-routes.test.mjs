@@ -1,14 +1,12 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import test from "node:test";
 import {
   createCommentPostHandler,
   createIntroPostHandler,
 } from "../src/lib/submissions/route-handlers.ts";
-import {
-  getFirebasePublicConfig,
-  getSubmissionsBackend,
-  isSubmissionsReadOnly,
-} from "../src/lib/submissions/config.ts";
+import { getFirebasePublicConfig, isSubmissionsReadOnly } from "../src/lib/submissions/config.ts";
+import { readSubmissionsBackendConfig } from "../packages/platform/src/submissions/submissions-backend.ts";
 import { getAdminFirestore } from "../src/lib/submissions/firestore.ts";
 import {
   getSubmissionsCollectionPath,
@@ -40,6 +38,21 @@ const withEnv = (values, run) => {
     }
   }
 };
+
+test("Firebase-only setup examples and package manifests contain no Supabase configuration", async () => {
+  const root = new URL("../", import.meta.url);
+  const [envExample, rootManifest, platformManifest, lockfile] = await Promise.all([
+    readFile(new URL(".env.example", root), "utf8"),
+    readFile(new URL("package.json", root), "utf8"),
+    readFile(new URL("packages/platform/package.json", root), "utf8"),
+    readFile(new URL("package-lock.json", root), "utf8"),
+  ]);
+
+  assert.doesNotMatch(envExample, /SUBMISSIONS_BACKEND|SUPABASE_/u);
+  for (const manifest of [rootManifest, platformManifest, lockfile]) {
+    assert.doesNotMatch(manifest, /@supabase\//u);
+  }
+});
 
 test("read-only deployment setting is opt-in and accepts the documented true value", () => {
   withEnv({ SUBMISSIONS_READ_ONLY: undefined }, () => assert.equal(isSubmissionsReadOnly(), false));
@@ -82,10 +95,10 @@ test("intro route rejects unknown year/student, invalid types, and text above 40
   );
 });
 
-test("intro route keeps Supabase selected by default and rejects cross-origin writes", async () => {
+test("intro route rejects cross-origin writes before any mutation", async () => {
   let writes = 0;
   const handler = createIntroPostHandler({
-    isFirebaseBackend: () => false,
+    isFirebaseBackend: () => true,
     validateTarget: validateKnownStudent,
     saveIntro: async () => {
       writes += 1;
@@ -93,7 +106,7 @@ test("intro route keeps Supabase selected by default and rejects cross-origin wr
   });
   assert.equal(
     (await handler(requestFor({ year: "2025", studentId: "student-a", intro: "x" }))).status,
-    503,
+    200,
   );
   assert.equal(
     (
@@ -103,7 +116,7 @@ test("intro route keeps Supabase selected by default and rejects cross-origin wr
     ).status,
     403,
   );
-  assert.equal(writes, 0);
+  assert.equal(writes, 1);
 });
 
 test("read-only maintenance mode blocks intro saves and comment posts without cache", async () => {
@@ -247,15 +260,7 @@ test("Firestore comment snapshots sort newest first without changing stored time
   assert.equal(rows[1].created_at, "2025-01-01T00:00:00.000Z");
 });
 
-test("backend defaults to Supabase, rejects unknown selection, and returns only public Firebase settings", () => {
-  assert.equal(
-    withEnv({ SUBMISSIONS_BACKEND: undefined }, () => getSubmissionsBackend()),
-    "supabase",
-  );
-  assert.throws(
-    () => withEnv({ SUBMISSIONS_BACKEND: "unknown" }, () => getSubmissionsBackend()),
-    /must be supabase or firebase/u,
-  );
+test("Firebase-only config returns only public Firebase settings and requires complete config", () => {
   const config = withEnv(
     {
       FIREBASE_PROJECT_ID: "project-one",
@@ -288,6 +293,62 @@ test("backend defaults to Supabase, rejects unknown selection, and returns only 
       ),
     /configuration is incomplete/u,
   );
+});
+
+test("submissions config route exposes Firebase as a literal backend identifier", async () => {
+  const source = await import("node:fs/promises").then((fs) =>
+    fs.readFile(new URL("../src/app/api/submissions/config/route.ts", import.meta.url), "utf8"),
+  );
+  assert.match(source, /backend:\s*"firebase"/u);
+  assert.doesNotMatch(source, /SUBMISSIONS_BACKEND|supabase/iu);
+});
+
+test("browser config accepts only the complete Firebase contract", async () => {
+  const originalFetch = globalThis.fetch;
+  try {
+    globalThis.fetch = async () =>
+      new Response(
+        JSON.stringify({
+          backend: "firebase",
+          courseId: "course-one",
+          readOnly: false,
+          firebase: {
+            projectId: "demo-course-docs-rules",
+            apiKey: "synthetic-key",
+            authDomain: "localhost",
+            appId: "synthetic-app",
+          },
+        }),
+        { status: 200 },
+      );
+    assert.equal((await readSubmissionsBackendConfig()).backend, "firebase");
+
+    for (const invalid of [
+      { backend: "supabase", courseId: "course-one", readOnly: false },
+      {
+        backend: "firebase",
+        courseId: "course-one",
+        readOnly: false,
+        firebase: { projectId: "wrong!", apiKey: "key", authDomain: "localhost", appId: "app" },
+      },
+      {
+        backend: "firebase",
+        courseId: "course-one",
+        readOnly: false,
+        firebase: {
+          projectId: "demo-course-docs-rules",
+          apiKey: "",
+          authDomain: "localhost",
+          appId: "app",
+        },
+      },
+    ]) {
+      globalThis.fetch = async () => new Response(JSON.stringify(invalid), { status: 200 });
+      await assert.rejects(readSubmissionsBackendConfig());
+    }
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });
 
 test("Firebase Admin requires matching server project configuration before ADC use", () => {

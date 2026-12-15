@@ -64,7 +64,6 @@
     "@metyatech/exercise": "github:metyatech/exercise-module#3df39972c1785932717216afd6e95056455e15ff",
     "firebase": "^13.4.0",
     "@re-dev/react-truncate": "^0.5.2",
-    "@supabase/supabase-js": "^2.49.1",
     "lucide-react": "^0.563.0",
     "remark-directive": "^4.0.0",
     "remark-gfm": "^4.0.1",

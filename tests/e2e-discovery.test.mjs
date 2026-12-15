@@ -86,9 +86,8 @@ test("ordinary Playwright configs discover without Firebase env and retain CI sh
 test("dedicated submissions config collects only the spec for its synthetic mode", () => {
   const loopback = "http://127.0.0.1:43127";
   const modes = [
-    { mode: "supabase-smoke", expectedSpec: "course-docs-smoke.spec.cjs", expectedCount: 3 },
-    { mode: "writable", expectedSpec: "firestore-submissions.spec.cjs", expectedCount: 1 },
-    { mode: "read-only", expectedSpec: "firestore-submissions.spec.cjs", expectedCount: 1 },
+    { mode: "writable", expectedSpec: "firestore-submissions.spec.cjs", expectedCount: 3 },
+    { mode: "read-only", expectedSpec: "firestore-submissions.spec.cjs", expectedCount: 3 },
   ];
 
   for (const { mode, expectedSpec, expectedCount } of modes) {

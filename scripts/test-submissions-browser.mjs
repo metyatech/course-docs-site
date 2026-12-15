@@ -12,11 +12,7 @@ import { createSyntheticStudentWorks } from "./synthetic-student-works-fixture.m
 
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const npmCliPath = process.env.npm_execpath;
-const mode = process.argv[2];
-const isFirestore = mode === "firebase";
-if (!npmCliPath || !["supabase", "firebase"].includes(mode)) {
-  throw new Error("Run this script through its npm test command with a supported backend mode.");
-}
+if (!npmCliPath) throw new Error("Run this script through its npm test command.");
 
 const projectId = "demo-course-docs-rules";
 const emulatorPort = 8085;
@@ -24,10 +20,9 @@ const fixtureSource = path.resolve(projectRoot, "tests", "fixtures", "optional-g
 const emulatorAddress = process.env.FIRESTORE_EMULATOR_HOST ?? "";
 const emulatorMatch = /^(127\.0\.0\.1|localhost|\[::1\]):(\d+)$/iu.exec(emulatorAddress);
 if (
-  isFirestore &&
-  (process.env.GCLOUD_PROJECT !== projectId ||
-    !emulatorMatch ||
-    Number(emulatorMatch[2]) !== emulatorPort)
+  process.env.GCLOUD_PROJECT !== projectId ||
+  !emulatorMatch ||
+  Number(emulatorMatch[2]) !== emulatorPort
 ) {
   throw new Error(
     "Firestore browser tests require the demo project and loopback emulator port 8085.",
@@ -81,7 +76,6 @@ Object.assign(baseEnvironment, {
 });
 
 const syntheticAccount = (() => {
-  if (!isFirestore) return undefined;
   const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
   return {
     type: "service_account",
@@ -95,29 +89,18 @@ const syntheticAccount = (() => {
 
 const configureBackend = (backendMode, readOnly) => {
   const env = { ...baseEnvironment };
-  env.SUBMISSIONS_BACKEND = isFirestore ? "firebase" : "supabase";
   env.SUBMISSIONS_READ_ONLY = String(readOnly);
-  if (isFirestore) {
-    env.FIRESTORE_EMULATOR_HOST =
-      emulatorMatch[1].toLowerCase() === "localhost"
-        ? `127.0.0.1:${emulatorPort}`
-        : emulatorAddress;
-    env.GCLOUD_PROJECT = projectId;
-    env.GOOGLE_CLOUD_PROJECT = projectId;
-    env.FIREBASE_PROJECT_ID = projectId;
-    env.NEXT_PUBLIC_FIREBASE_PROJECT_ID = projectId;
-    env.NEXT_PUBLIC_FIREBASE_API_KEY = "synthetic-browser-test-key";
-    env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN = "localhost";
-    env.NEXT_PUBLIC_FIREBASE_APP_ID = "1:1234567890:web:synthetic";
-    env.FIREBASE_SERVICE_ACCOUNT = JSON.stringify(syntheticAccount);
-    env.VERCEL = "1";
-  } else {
-    env.NEXT_PUBLIC_SUPABASE_URL = "https://supabase-fixture.invalid";
-    env.NEXT_PUBLIC_SUPABASE_ANON_KEY = "synthetic-browser-test-anon-key";
-  }
-  if (backendMode === "supabase-smoke") {
-    env.E2E_SUBMISSIONS_READ_ONLY_FIXTURE = "true";
-  }
+  env.FIRESTORE_EMULATOR_HOST =
+    emulatorMatch[1].toLowerCase() === "localhost" ? `127.0.0.1:${emulatorPort}` : emulatorAddress;
+  env.GCLOUD_PROJECT = projectId;
+  env.GOOGLE_CLOUD_PROJECT = projectId;
+  env.FIREBASE_PROJECT_ID = projectId;
+  env.NEXT_PUBLIC_FIREBASE_PROJECT_ID = projectId;
+  env.NEXT_PUBLIC_FIREBASE_API_KEY = "synthetic-browser-test-key";
+  env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN = "localhost";
+  env.NEXT_PUBLIC_FIREBASE_APP_ID = "1:1234567890:web:synthetic";
+  env.FIREBASE_SERVICE_ACCOUNT = JSON.stringify(syntheticAccount);
+  env.VERCEL = "1";
   return env;
 };
 
@@ -171,7 +154,7 @@ const waitForServer = async (child, url, expectedReadOnly) => {
       if (response.ok) {
         const config = await response.json();
         if (
-          config.backend !== (isFirestore ? "firebase" : "supabase") ||
+          config.backend !== "firebase" ||
           config.courseId !== "optional-goals" ||
           config.readOnly !== expectedReadOnly
         ) {
@@ -358,25 +341,19 @@ try {
   await runNpm(["run", "sync:content"], baseEnvironment, "Synthetic content sync");
   studentWorksFixture = await createSyntheticStudentWorks(projectRoot);
 
-  if (isFirestore) {
-    const admin = createEmulatorAdmin();
-    adminApp = admin.app;
-    await seedEmulator(admin.db);
-  }
+  const admin = createEmulatorAdmin();
+  adminApp = admin.app;
+  await seedEmulator(admin.db);
 
-  const buildEnv = configureBackend(isFirestore ? "firebase" : "supabase-smoke", true);
+  const buildEnv = configureBackend("firebase", true);
   delete buildEnv.FIREBASE_SERVICE_ACCOUNT;
   await runNpm(["run", "build"], buildEnv, "Production build");
 
-  if (isFirestore) {
-    const admin = getFirestore(adminApp);
-    await runProductionBrowser("writable", false, "tests/e2e/firestore-submissions.spec.cjs");
-    await assertWrittenData(admin);
-    await runProductionBrowser("read-only", true, "tests/e2e/firestore-submissions.spec.cjs");
-    await assertReadOnlyData(admin);
-  } else {
-    await runProductionBrowser("supabase-smoke", true, "tests/e2e/course-docs-smoke.spec.cjs");
-  }
+  const adminDb = getFirestore(adminApp);
+  await runProductionBrowser("writable", false, "tests/e2e/firestore-submissions.spec.cjs");
+  await assertWrittenData(adminDb);
+  await runProductionBrowser("read-only", true, "tests/e2e/firestore-submissions.spec.cjs");
+  await assertReadOnlyData(adminDb);
 } catch (error) {
   failure = error;
 } finally {

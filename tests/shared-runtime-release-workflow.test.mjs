@@ -164,7 +164,7 @@ test("release smoke contract covers required site routes, assets, admin mode, co
     "/submissions/",
     "/api/admin/mode",
     "text-markup-complete.zip",
-    "/rest/v1/work_comments",
+    "firestore.googleapis.com",
     "comment-panel",
     "/api/dev/revision/stream/",
     "/api/dev/tutorial-shots/save/",
@@ -172,10 +172,13 @@ test("release smoke contract covers required site routes, assets, admin mode, co
     "/docs/intro/index.mdx",
     "/_meta.ts",
   ]) {
-    const source = required === "/rest/v1/work_comments" ? diagnostics : smoke;
+    const source = required === "firestore.googleapis.com" ? diagnostics : smoke;
     assert.ok(source.includes(required), `Production smoke must cover ${required}.`);
   }
   assert.ok(smoke.indexOf("waitForCommentRead()") < smoke.indexOf("await commentButton.click()"));
+  assert.ok(smoke.includes('["projectId", "apiKey", "authDomain", "appId"]'));
+  assert.ok(smoke.includes('firebaseConfig.projectId === "siw-student-works"'));
+  assert.ok(smoke.includes("toHaveText(/\\S/u)"));
   assert.ok(diagnostics.includes('page.on("requestfailed", onRequestFailed)'));
-  assert.ok(diagnostics.includes("Programming work_comments request did not start"));
+  assert.ok(diagnostics.includes("Programming Firestore request did not start"));
 });

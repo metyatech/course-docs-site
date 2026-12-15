@@ -6,6 +6,20 @@ const loopbackAppOrigin = new URL(process.env.E2E_BASE_URL).origin;
 const emulatorOrigin = "http://127.0.0.1:8085";
 const blockedOrigins = new Set();
 
+test("home renders in the Firestore emulator browser run", async ({ page }) => {
+  await preparePage(page);
+  const response = await page.goto("/");
+  expect(response?.ok()).toBeTruthy();
+  await expect(page.locator("main").first()).toBeVisible();
+});
+
+test("docs intro renders in the Firestore emulator browser run", async ({ page }) => {
+  await preparePage(page);
+  const response = await page.goto(suiteConfig.docsIntroPath);
+  expect(response?.ok()).toBeTruthy();
+  await expect(page.locator("main").first()).toBeVisible();
+});
+
 const preparePage = async (page) => {
   await page.route("**/*", async (route) => {
     const requestUrl = new URL(route.request().url());
