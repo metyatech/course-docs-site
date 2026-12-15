@@ -118,6 +118,10 @@ Source: github:metyatech/agent-rules@HEAD/rules/domains/education/question-autho
 - Each question MUST focus on one concept, skill, judgment, or misconception.
 - Prompts MUST be answerable from the question context without relying on
   hidden classroom-event memory.
+- Prompts, options, and explanations MUST identify actors, operation targets,
+  and changing entities or states; make subjects and objects explicit when
+  omission would be ambiguous. Use technically precise terms for states and
+  behavior instead of figurative or colloquial wording that obscures them.
 - For every factual claim about an assessed target, its initial state, or its
   result in prompts, choices, answers, or explanations, verify that the claim
   follows from stated conditions, shown code/data, or guaranteed domain behavior.
@@ -146,6 +150,10 @@ Source: github:metyatech/agent-rules@HEAD/rules/domains/education/question-autho
   the user explicitly requests extension-level assessment.
 - Questions MUST have a single defensible answer, or explicitly state the
   accepted answer range.
+  Prompts MUST specify the aspect being assessed. When multiple valid
+  purposes, reasons, or effects exist, ask about a specific property or
+  behavior instead of an unspecified main reason. Learners MUST NOT need
+  to infer the intended assessment angle.
 - For technical execution or appearance claims, actively seek a plausible
   counterexample that satisfies all stated conditions but makes the marked
   answer false or another answer defensible (e.g., a child with an overriding
@@ -215,8 +223,8 @@ Source: github:metyatech/agent-rules@HEAD/rules/domains/course-docs/authoring.md
 - Use shared `course-docs-platform` MDX components for page structure, learner
   actions, explanations, checks, exercises, answers, references, and recovery
   support.
-- For learner-facing tutorial authoring/review, follow `tutorial-authoring` and
-  its Course Docs platform reference for component selection and design.
+- For all learner-facing content authoring, revision, and review, load and
+  follow `tutorial-authoring` and its Course Docs platform reference.
   `<Instruction>` and `<ProblemSolving>` are Learning System stage markers,
   not general-purpose containers.
 - Section `goal` is optional learner-facing orientation at every depth,
@@ -327,301 +335,19 @@ Source: github:metyatech/agent-rules@HEAD/rules/domains/course-docs/authoring.md
   success criteria, and enough context to start without guessing. Extension
   exercises MUST be optional and not required for base lesson completion.
 
-## Learner-facing explanations and guidance
+## Learner-facing Course Docs requirements
 
-Use `tutorial-authoring` for general instructional methods and the detailed
-research rationale, citations, and limitations in its research foundation.
-The following are Course Docs operational requirements and local conventions.
-
-- A `<Concept>` SHOULD focus on conceptual knowledge needed to understand or
-  perform a current or near learning activity. Near-first-use placement is a
-  default; earlier pre-training, summary, retrieval, or reference contexts MAY
-  be appropriate. Sentence counts are review triggers for mixed concepts or
-  reference detail, not preferred lengths, hard limits, or research thresholds.
-- Do not rely on an unexplained concept as already known. Explain the
-  characteristics or relations the learner must understand before an activity
-  depends on that understanding; do not impose a fixed local sequence for doing
-  so.
-- A new term may first appear in a heading or title; its name alone does not
-  introduce the concept. When first named there, the heading/title and its
-  explanation MUST make the meaning explicit before understanding of the term
-  is required. Do not assume the learner already knows it or require a glossary
-  before every first textual appearance. Headings SHOULD predict the task,
-  topic, or capability.
+- For novice-facing explanations outside initial instruction, do not make later
+  material necessary to decode earlier prose.
 - Exact literal values, identifiers, and metaphors may appear before their
   meaning is explained; explain them before relying on the learner to know what
-  they mean. Use cold-read review to detect accidental difficulty: unexplained
-  prerequisites, ambiguous instructions, missing state, unnecessary backtracking,
-  undefined assumptions, terminology gaps, and visual/prose mismatches.
-- For novice-facing text, check that each sentence can be understood from
-  information introduced up to that point; do not make later material necessary
-  to decode it. When it fits the causal structure, a useful introduction may
-  move from the current state to a need/problem, then a concept and its use.
-  This sequence is a heuristic, not a mandatory template. Prefer learner-facing
-  task language over authoring/meta labels. In responsive layouts, do not use
-  viewport-dependent positions as the sole identifier; use stable names such as
-  `index.html`, `style.css`, a browser result, or a section title. When a cloze
-  response is shown back, prefer the complete semantic sentence over only the
-  inserted fragment when that helps comparison. These exact phrasing and
-  representation choices are local quality conventions; exact Japanese wording
-  is not a uniquely research-optimal form.
-- Learner-facing prompts MUST make clear what content is being asked about,
-  what action or answer is required, and the expected response form, using only
-  context already introduced. The prompt, nearby instructions, and control
-  labels MAY establish these together. Do not leave a referent or baseline such
-  as “it,”
-  “that,” “all three,” “where,” “change,” “same,” or “different” unresolved
-  unless its referent is explicit and unique. For choice items, keep the central
-  idea in the stem and make options natural answers to that stem. Reduce prompt
-  decoding that would add difficulty unrelated to the target knowledge or skill;
-  this is not a mandate to minimize words or remove needed causal detail. Exact
-  Japanese-copy checks and option phrasing are local Course Docs conventions;
-  see the skill's research foundation for the evidence boundaries.
-- A response-bearing task must make its subject, required action and response
-  form clear through authored visible context and control semantics. Missing or
-  mismatched task meaning is an authoring/validation defect; see
-  `repository-and-site.md` for the runtime fallback contract.
-- Learner-facing structure SHOULD distinguish document/lesson identity,
-  meaningful activity or task headings, task prompts, response surfaces, and
-  results/feedback when those roles are present. Do not flatten these roles into
-  visually equivalent body paragraphs or generic cards merely because a shared
-  runtime renders them. A heading SHOULD orient the learner to the current
-  purpose/action without mechanically repeating the prompt. Exact typography,
-  level choice, and grouping are local design decisions.
-- As a Course Docs research synthesis, review whether a learner-facing
-  heading, its immediate explanation, the task statement, and relevant UI cues
-  ask for the same learner action at the same stage. Treat a mismatch as a
-  learner-facing defect when it leaves the learner unsure whether to look,
-  write, choose, fix, try, check, answer, or create. Natural paraphrases are
-  fine when they describe the same action; do not enforce identical words.
-  Multiple actions are fine when their order is explicit and each stage is
-  clear. Cold-read question: “この見出しを読んで learner が予想する次の行動と、実際に次に要求される行動は一致しているか”
-  See the skill's research foundation for this synthesis and its boundaries;
-  particular verb pairs are not research mandates.
-- Review sequence / discourse continuity as a broader cold-read question than
-  learner-action consistency. Especially in novice-oriented initial
-  instruction, make it clear from the learner's current state why the next
-  topic, operation, or concept appears now. A concise bridge may connect a
-  learner goal, an observed result, a limitation of the current method, the
-  need for a next concept or operation, or an explicit transition. Do not make
-  learners infer a logical bridge that the material can state briefly.
-  Cold-read questions:
-  - “この部分は、直前まで読んだ learner にとって『なぜ今この話？』にならないか”
-  - “新しい概念・道具・操作は、その必要性が生じてから導入されているか”
-  - “見出しだけ先に読んだとき、learner state より先の結論へ飛んでいないか”
-  - “前の結果 → 次の説明・操作の因果や目的が自然につながっているか”
-  This is a bounded research synthesis for novice initial instruction, not a
-  requirement to add transitions between every paragraph or to maximize
-  coherence for every learner. Preserve intentional
-  inference in retrieval and problem-solving activities; do not impose this as
-  a universal high-coherence rule for learners with substantial prior knowledge.
-  Sentences in novice initial instruction SHOULD normally be interpretable
-  from information introduced up to that point; do not depend on future
-  content to make earlier prose meaningful. When it fits the lesson's causal
-  structure, prefer current/known state → need/problem → new concept → use;
-  this is a local sequencing heuristic, not a research-established or
-  universally optimal order.
-- Keep an explanation needed for a later QuickCheck or operation on the main
-  instructional path rather than relying only on a Hint, collapsed content, or
-  optional callout. Keep mutually dependent operations, results, and
-  explanations close enough to integrate without unnecessary search or split
-  attention. Do not impose a fixed ordering among them unless the intended
-  learning activity itself requires one.
-- Review learner-facing orientation (including page introductions, prerequisite
-  callouts, objective summaries, Section goals, previews, and sequence
-  announcements) for concrete value to the current activity, structure, or
-  decision at that point. Rework or remove candidates that only restate a
-  heading or adjacent prose, a guaranteed course sequence, a canonical Unit
-  objective, or information the learner cannot yet use. This review does not
-  reject objectives or advance organizers; see the skill's research foundation
-  for their conditional effects and evidence boundaries.
-- Prior knowledge being important does not make a prerequisite callout useful
-  on every page. In a guaranteed linear progression, do not add one mechanically
-  when it adds no actionable preparation, re-entry, or recovery value; retain it
-  when it helps learners make a relevant decision or act on a real use.
-- Preserve intended retrieval effort, problem solving, decision making,
-  productive struggle, and changed-condition transfer during cold-read review.
-- When a task is intended to elicit retrieval or learner generation, the
-  learner-visible prompt and default pre-attempt material MUST NOT reveal the
-  target response or a decisive cue in a way that removes the intended
-  retrieval or generation before the learner's first attempt. If the response
-  is deliberately supplied as worked or guided instruction, do not count that
-  attempt as evidence of unaided retrieval or generation. This does not prescribe
-  withholding answers in other task types.
-- Prediction/prequestion activities SHOULD present the object, code, or content
-  clearly and ask for a concrete result or relation immediately about to be
-  learned. Preserve the pre-attempt state so the answer is not disclosed.
-  After an attempt, give concrete, task-focused feedback about the actual
-  outcome or relation and useful causal/elaborated feedback, not only a
-  correct/incorrect judgment. For exploratory prediction, supportive comparison
-  wording MAY be preferable to punitive wrong-labelling; exact wording, colour,
-  and icon choices are local decisions, not research-derived requirements.
-  Prequestion benefits apply to tested content, not automatically to unrelated
-  content; prediction before explanation is not a universal requirement.
-- When self-explanation is useful, scaffold toward a causal or relational idea
-  instead of assuming a generic “Why?” is best. Non-empty free text is not
-  evidence of correctness, and never fake semantic correctness for ungraded free
-  text. If a full explanation would leak a planned self-explanation or generation
-  target, stage the feedback as verification plus the concrete observed result,
-  then learner generation/self-explanation, then the canonical causal or
-  elaborated explanation. For reflection that is not semantically assessed, do
-  not create a false correctness gate; offer an explicit “I don't know” or show
-  an answer route when appropriate. Where useful, show the learner's complete
-  generated statement beside a canonical explanation. Use self-explanation
-  selectively at conceptual transitions, not mechanically after each action.
-  The evidence concerns explanation quality, error correction and near transfer
-  in the studied context, not far transfer.
-- Useful verification is not UI-state narration. If a response is objectively or
-  checkably scorable and verification resolves learner uncertainty, retain that
-  performance feedback even when the result is visually apparent; do not delete
-  it merely as “redundant narration”. Verification alone is not sufficient when
-  corrective or explanatory information would help: connect feedback to the
-  actual result, correct information, a causal explanation, or a progressively
-  useful hint as appropriate. Correctness-only feedback MUST NOT end the loop
-  when elaboration would help.
-- Remove status narration such as “recorded”, “added”, or “result shown below”
-  when it adds no learning, action, recovery, orientation, or accessibility
-  value. Do not repeat the exact same visible result sentence when the second
-  instance has no distinct role. Do not mechanically treat a visual result plus
-  concise text mapping or accessibility equivalent as gratuitous duplication.
-  These coherence/redundancy rules remove pointless narration, not useful
-  verification or performance feedback.
-- After commitment, preserve the learner's response in place or in an
-  immediately comparable representation when comparison is instructionally
-  useful. Do not replace it with a detached summary merely for renderer
-  uniformity. Do not repeat
-  an identical canonical answer immediately after an already-visible correct
-  learner answer unless the second representation adds a distinct
-  instructional or accessibility role such as explanation, normalization, or
-  explicit comparison.
-- Feedback findings from Shute (2008) and Van der Kleij, Feskens, and Eggen
-  (2015) are R-level guidance within their stated boundary conditions. The
-  staged verification → generation/self-explanation → canonical explanation
-  sequence is an S Course Docs synthesis; exact wording, tone, colour, and icon
-  styling are L local decisions.
-- In a controlled visual comparison, preserve not only authored content
-  invariants but also presentation conditions that affect the observed result,
-  such as preview/container width, scale, zoom, clipping, or viewport. Do not
-  force a universal side-by-side layout when putting states into columns changes
-  the thing being compared. Stack or otherwise preserve an equivalent rendering
-  environment when needed. When rendered size/space carries instructional
-  meaning, browser review SHOULD inspect actual geometry rather than only the
-  existence of two panels. This is a local Course Docs visual-validity contract;
-  exact layout is not a research-prescribed form.
-- Divide material at meaningful semantic or causal boundaries rather than by
-  arbitrary screen-sized chunks. Separate simultaneous changes when needed to
-  show which change caused which result; preserve meaningful unchanged states
-  (for example, adding `class="nedan"` alone does not change appearance while
-  CSS still selects `p`). Show one causal change at a time when it materially
-  improves attribution. For novices, worked example → completion/guided
-  variation → independent application is a useful progression when appropriate,
-  not a required page structure. Segmenting evidence supports meaningful
-  segments, not extra screens or cards; exact cut points are local decisions.
-- Future information MAY be withheld until useful, especially when it would
-  leak an answer or overload novices; do not unnecessarily remove previously
-  learned information needed later. A guided forward path can keep completed
-  material easy to revisit. Treat cumulative presentation as a strong,
-  research-constrained candidate, not a universal or uniquely optimal pattern.
-  Exact tabs, accordions, compaction/collapse, and layout are local
-  implementation choices: preserve easy re-entry and information needed for
-  cognitive offloading. A compact post-activity
-  reference can help when later lookup is likely. When reviewing earlier steps,
-  preserve answers and learner state where practical; make any intended reset
-  clear. See the skill's research foundation for the limits of the cumulative
-  presentation and cognitive-offloading evidence.
-- In sequential tutorials, newly revealed instructional content SHOULD
-  normally appear at or after its trigger/current reading position so learners
-  can continue forward. Do not silently change upstream prose after an action
-  and expect learners to rediscover or reread it. Align semantic reading order,
-  visual order, DOM order, and keyboard focus order when order affects meaning.
-  Place step-transition feedback near the current position; top-level progress
-  alone is not a sufficient primary cue. The goal is predictable, normally
-  top-to-bottom flow in this tutorial context, not a universal left-to-right
-  rule. This is an explicit Course Docs synthesis, not a claim that WCAG
-  mandates an exact layout.
-- When an instructional state change matters, do not rely on transient motion
-  alone: retain a changed line/value, old-to-new comparison, causal note, or
-  coordinated cue long enough to inspect. Motion is supplementary. Respect
-  `prefers-reduced-motion` and do not create temporary low-contrast attention
-  states. Exact animation duration and style remain local implementation and
-  usability choices. HCI change-awareness evidence is not direct evidence for
-  learning outcomes or a mandated style.
-- When learners connect code, explanation, interface, diagram, or rendered
-  output, explicitly support mapping among corresponding elements. Keep related
-  representations close enough or use stable signaling to avoid unnecessary
-  search. Do not add notation that itself needs decoding to explain an existing
-  relation. Define or label rendered panels in learner language, such as
-  “browser result,” before relying on that concept; prefer stable object names
-  over layout positions. Signaling meta-analysis supports relevant mappings,
-  especially for learners with lower prior knowledge, not decorative cues.
-  Applying signaling and spatial-contiguity evidence to code/UI/output mapping
-  is a bounded Course Docs synthesis; see the skill's research foundation.
-- For visible learner-facing prose, ask whether each sentence changes
-  understanding, a decision, the next action, the causal model, error recovery,
-  or needed orientation/accessibility. If not, it is a deletion candidate.
-  Avoid status narration whose state is already obvious and whose wording adds
-  no instructional value; do not classify objectively scorable verification or
-  useful performance feedback as that narration merely because a result is also
-  visible. Keep causal explanation, misconception prevention, error feedback,
-  genuinely needed orientation, and accessibility/status text.
-  Visible instructional prose and screen-reader status announcements have
-  different purposes; do not force invisible status text into visible prose.
-  This coherence/redundancy test is an S synthesis, not “shorter is always
-  better”; retain clarity and useful elaboration.
-- Prioritize clarity over brevity; retain needed causal relations, UI/state
-  correspondence, action purpose, state transitions, and term meanings.
-- Introduce only concepts and elements learners will use or engage with; do not
-  add later-use realism without a learning need.
-- Before choosing representation or assistance, identify whether the intended
-  goal is initial performance, learning (including retention), transfer, or a
-  deliberate combination. Do not optimize only initial performance when
-  learning or transfer is an explicit goal.
-- Choose the most efficient primary representation for the task and goal: visual
-  for spatial UI/layout information, code or CodePreview for code authoring,
-  text for short non-spatial operations, and diagrams/visuals for structural
-  relationships. Do not add images merely because a step is operational.
-- Make genuinely important, task-relevant information visually distinctive and
-  limit competing emphasis so the signal remains informative. Do not infer an
-  exact colour, border, radius, or size from signaling research.
-- Use proximity, common region, alignment, or other grouping cues to communicate
-  real semantic grouping when learners must integrate related information.
-  Treat the exact visual encoding as a local design choice unless directly
-  supported by applicable evidence.
-- Keep task-action mappings and cues consistent when they represent the same
-  meaning or operation. Do not treat surface uniformity by itself as a learning
-  principle.
-- Treat one `<Action>` as one coherent learner action episode toward an
-  immediate sub-goal. It MAY contain a short, locally unified sequence (for
-  example, click → open menu → hover → choose) when splitting each click would
-  increase integration cost.
-- Do not duplicate a complete procedure across primary representation and prose
-  merely for repetition. Short labels, identifiers, numbers, positional cues,
-  and exact values MAY appear in both when they reduce search or integration
-  cost.
-- An `<Action>` MUST be executable without guessing. For a visual-primary
-  Action, prose MAY add complementary details instead of repeating the full
-  visual path, provided essential visual instructions have a complete accessible
-  text-equivalent route.
-- Preserve accessibility-equivalent instructions; avoid competing duplicate
-  paths when the platform can expose an equivalent accessibly or on demand.
-- For a new procedure with low or unestablished prior knowledge, provide enough
-  worked or guided support before substantial independent construction. Fade,
-  retain, or restore assistance based on established prior knowledge and learner
-  performance; do not use a fixed second-time/third-time rule.
-- Aim for appropriate assistance for the learner, performance, and goal;
-  guidance minimization is not an objective.
-- Design meaningful learner processing such as retrieval, explanation,
-  prediction, comparison, selection, organization, debugging, adaptation, or
-  creation where the outcome needs it; do not require it on every job-aid or
-  initial-performance-only page.
-- Support positive engagement through authentic relevance, meaningful challenge,
-  visible progress, competence-supportive feedback, or meaningful choice and
-  learner control when useful; do not impose all of these as a checklist.
-- Do not invent relevance or add choice solely for its own sake.
-- Learner-facing prose MUST NOT contain author-facing audience descriptions such
-  as `受講者は〜`, `学習者は〜`, or `初学者向け` when they do not help perform the task.
-  Rewrite these as direct task prose. Do not ban `ユーザー` when it refers to a real
-  product/domain end user rather than the tutorial reader.
+  they mean.
+- The prompt, nearby instructions, and control labels MAY establish task meaning
+  together using only context already introduced. Missing or mismatched task
+  meaning is an authoring/validation defect; see `repository-and-site.md` for
+  the runtime fallback contract.
+- Do not replace learner responses with detached summaries merely for renderer
+  uniformity.
 - Informative tutorial visuals MUST have text alternatives appropriate to their
   role. For complex annotated screenshots or diagrams, use short `alt` text for
   purpose/identity and put the detailed equivalent in adjacent learner-visible
@@ -716,10 +442,8 @@ Source: github:metyatech/agent-rules@HEAD/rules/domains/course-docs/repository-a
 
 ## Course structure and navigation
 
-- A Page is a display/distribution unit, not a pedagogical Learning Unit.
-  Learning Event order is the source for actual course material progression; do
-  not treat a page, Nextra navigation entry, or file path as a Learning Unit or
-  substitute it for Event order.
+- Do not treat a page, Nextra navigation entry, or file path as a Learning
+  Unit or substitute it for Event order.
 - Course Docs MAY use Nextra navigation order where it represents material
   progression. If navigation order is incomplete, progression may be uncertain;
   a path-based fallback MUST NOT be described as lesson order.
