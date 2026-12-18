@@ -87,8 +87,13 @@ Source: github:metyatech/agent-rules@HEAD/rules/domains/education/course-purpose
 
 Source: github:metyatech/agent-rules@HEAD/rules/domains/education/grading-review.md
 
-# Grading Review Reports
+# Grading and Review
 
+- Grade against the disclosed scoring criteria.
+  Do not impose undisclosed conditions on implementation
+  methods, origin, reuse, or modification of submitted work.
+  Treat illustrative examples as non-exhaustive unless
+  explicitly stated otherwise.
 - For each proposed grading correction requiring human judgment,
   identify the assessment, question number and topic, student's
   name when available, relevant scoring criterion, submitted
@@ -198,12 +203,18 @@ Source: github:metyatech/agent-rules@HEAD/rules/domains/education/question-autho
   modify, any required connections between provided
   components, and the expected observable behavior.
   Verify that these descriptions match the actual starter.
-
 - Keep scoring criteria few, independently assessable,
   and focused on meaningful achievements. Avoid
-  unnecessary implementation constraints, excessive
+  overlapping or subsumed criteria. Allow one
+  implementation to satisfy multiple independent criteria.
+  Avoid unnecessary implementation constraints, excessive
   precision, and distinctions that do not materially
   affect the intended learning outcome.
+- For open-ended creation assessments, assess achieved
+  functionality or outcomes rather than implementation
+  methods unless the method itself is a learning target.
+  Do not require features unrelated to the intended
+  purpose of the learner's work.
 
 Source: github:metyatech/agent-rules@HEAD/rules/domains/education/teacher-workflow.md
 
