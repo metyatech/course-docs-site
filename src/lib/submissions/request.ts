@@ -1,6 +1,10 @@
 import { NextResponse } from "next/server";
 import { getStudentWorksData } from "@metyatech/course-docs-platform/submissions";
-import { getSubmissionsBackend, getSubmissionsCourseId, isValidSubmissionPathPart } from "./config";
+import {
+  getFirebasePublicConfig,
+  getSubmissionsCourseId,
+  isValidSubmissionPathPart,
+} from "./config";
 import { isSameOriginMutation } from "../admin/same-origin";
 
 export const MAX_REQUEST_BYTES = 16_384;
@@ -58,4 +62,11 @@ export const parseMutationBody = async (
 export const rejectInvalidMutation = (request: Request) =>
   !isSameOriginMutation(request) ? jsonNoStore({ error: "Forbidden" }, 403) : null;
 
-export const requireFirebaseBackend = () => getSubmissionsBackend() === "firebase";
+export const requireFirebaseBackend = () => {
+  try {
+    getFirebasePublicConfig();
+    return true;
+  } catch {
+    return false;
+  }
+};

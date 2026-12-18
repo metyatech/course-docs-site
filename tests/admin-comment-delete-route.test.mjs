@@ -295,7 +295,7 @@ test("not found → 404 { error: 'Comment not found' }", async () => {
   assert.equal(response.headers.get("cache-control"), "no-store");
 });
 
-test("Supabase failure → 500 { error: 'Failed to delete comment' }", async () => {
+test("Firebase failure → 500 { error: 'Failed to delete comment' }", async () => {
   const handler = createRoute({
     isSameOriginMutation: () => true,
     getCookieValue: async () => "valid",

@@ -9,7 +9,6 @@ import {
 import { collection, doc, getDoc, getDocs, setDoc, updateDoc } from "firebase/firestore";
 import { deleteApp, getApps, initializeApp } from "firebase-admin/app";
 import { getFirestore } from "firebase-admin/firestore";
-import { makeFirestoreTarget } from "../scripts/migrate-student-works-to-firestore.mjs";
 import { deleteFirebaseCommentRecord } from "../src/lib/admin/comment-delete.ts";
 import {
   createCommentPostHandler,
@@ -88,31 +87,6 @@ test("clients cannot create or change published intro/comment documents", async 
   );
 });
 
-test("migration target discovers a missing year parent through its subcollection", async () => {
-  assert.match(process.env.FIRESTORE_EMULATOR_HOST ?? "", /^(127\.0\.0\.1|localhost):\d+$/u);
-
-  const app = initializeApp({ projectId }, "list-documents-contract");
-  const firestore = getFirestore(app);
-  const course = "course-list-documents-contract";
-  const document = firestore.doc("courses/" + course + "/years/2025/intros/student-fixture");
-
-  try {
-    await document.set({ student_id: "student-fixture", intro: "Demo fixture" });
-    const records = await makeFirestoreTarget(firestore).readCourse(course);
-    assert.deepEqual([...records.keys()], ["intros/2025/student-fixture"]);
-    assert.deepEqual(records.get("intros/2025/student-fixture"), {
-      student_id: "student-fixture",
-      intro: "Demo fixture",
-    });
-  } finally {
-    try {
-      await document.delete();
-    } finally {
-      await deleteApp(app);
-    }
-  }
-});
-
 test("Firebase admin comment deletion is scoped to the matching student", async () => {
   assert.match(process.env.FIRESTORE_EMULATOR_HOST ?? "", /^(127\.0\.0\.1|localhost):\d+$/u);
   assert.equal(
@@ -182,8 +156,10 @@ test("Firebase submission API writes intros and comments through the Admin SDK e
   const envValues = {
     FIREBASE_PROJECT_ID: projectId,
     NEXT_PUBLIC_FIREBASE_PROJECT_ID: projectId,
+    NEXT_PUBLIC_FIREBASE_API_KEY: "synthetic-emulator-api-key",
+    NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN: "localhost",
+    NEXT_PUBLIC_FIREBASE_APP_ID: "1:1234567890:web:synthetic",
     FIREBASE_SERVICE_ACCOUNT: undefined,
-    SUBMISSIONS_BACKEND: "firebase",
     SUBMISSIONS_READ_ONLY: undefined,
     VERCEL: undefined,
   };

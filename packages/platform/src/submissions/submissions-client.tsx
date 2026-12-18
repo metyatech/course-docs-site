@@ -5,24 +5,17 @@ import { createPortal } from 'react-dom';
 import styles from './submissions.module.css';
 import type { StudentWorksData } from './types.js';
 import WorkComments from './work-comments.js';
-import { getBrowserSupabaseClient } from './supabase-client.js';
 import { initializeSubmissionsFirestore, subscribeToSubmissions } from './firebase-client.js';
 import {
   readSubmissionsBackendConfig,
   type SubmissionsBackendConfig,
 } from './submissions-backend.js';
-import {
-  mapWorkComments,
-  mapWorkIntros,
-  type WorkCommentMap,
-  type WorkIntroMap,
-} from './work-data-mappers.js';
+import type { WorkCommentMap, WorkIntroMap } from './work-data-mappers.js';
 import WorkIntroEditor from './work-intro-editor.js';
 import { buildAdminCommentDeletePath, getAdminCommentDeleteFailure } from './admin-comment-api.js';
 
 const ADMIN_MODE_STATUS_PATH = '/api/admin/mode/';
 const ADMIN_SESSION_CHANGED_EVENT = 'course-docs-admin-session-changed';
-const SYNC_INTERVAL_MS = 15000;
 
 type SubmissionsClientProps = {
   studentWorks: StudentWorksData;
@@ -45,31 +38,6 @@ const readAdminModeEnabled = async () => {
   }
   const status = (await response.json()) as AdminModeStatus;
   return status.enabled === true && status.capabilities?.commentModeration === true;
-};
-
-const formatSupabaseError = (error: unknown) => {
-  if (!error || typeof error !== 'object') {
-    return '保存に失敗しました。';
-  }
-
-  const maybeError = error as {
-    message?: string;
-    details?: string | null;
-    hint?: string | null;
-    code?: string | null;
-  };
-  const parts = [
-    maybeError.message,
-    maybeError.details,
-    maybeError.hint,
-    maybeError.code ? `code=${maybeError.code}` : null,
-  ].filter((value): value is string => Boolean(value));
-
-  if (parts.length === 0) {
-    return '保存に失敗しました。';
-  }
-
-  return parts.join(' / ');
 };
 
 const buildWorkUrl = (baseUrl: string, workPath: string | null) => {
@@ -127,15 +95,10 @@ export default function SubmissionsClient({ studentWorks }: SubmissionsClientPro
     process.env.NEXT_PUBLIC_WORKS_BASE_URL ?? 'https://metyatech.github.io/programming-course-docs';
   const [backendConfig, setBackendConfig] = useState<SubmissionsBackendConfig | null>(null);
   const [backendConfigError, setBackendConfigError] = useState(false);
-  const supabase = useMemo(
-    () => (backendConfig?.backend === 'supabase' ? getBrowserSupabaseClient() : null),
-    [backendConfig?.backend],
-  );
   const [introMap, setIntroMap] = useState<WorkIntroMap>({});
   const [commentMap, setCommentMap] = useState<WorkCommentMap>({});
   const [dataError, setDataError] = useState<string | null>(null);
-  const backendMissing =
-    !backendConfig || backendConfigError || (backendConfig.backend === 'supabase' && !supabase);
+  const backendMissing = !backendConfig || backendConfigError;
   const submissionsReadOnly = backendConfig?.readOnly === true;
   const [isAdminModeEnabled, setIsAdminModeEnabled] = useState(false);
   const [activeCommentStudentId, setActiveCommentStudentId] = useState<string | null>(null);
@@ -161,59 +124,8 @@ export default function SubmissionsClient({ studentWorks }: SubmissionsClientPro
     };
   }, []);
 
-  const fetchIntros = useCallback(async () => {
-    if (!supabase || !selectedYear || studentIds.length === 0) {
-      setIntroMap({});
-      return;
-    }
-
-    const { data, error } = await supabase
-      .from('work_intros')
-      .select('student_id,intro,updated_at')
-      .eq('year', selectedYear)
-      .in('student_id', studentIds);
-
-    if (error) {
-      setDataError('紹介文の読み込みに失敗しました。');
-      return;
-    }
-
-    setIntroMap(mapWorkIntros(data ?? []));
-  }, [selectedYear, studentIds, supabase]);
-
-  const fetchComments = useCallback(async () => {
-    if (!supabase || !selectedYear || studentIds.length === 0) {
-      setCommentMap({});
-      return;
-    }
-
-    const { data, error } = await supabase
-      .from('work_comments')
-      .select('id,student_id,author_name,message,created_at')
-      .eq('year', selectedYear)
-      .in('student_id', studentIds)
-      .order('created_at', { ascending: false });
-
-    if (error) {
-      setDataError('コメントの読み込みに失敗しました。');
-      return;
-    }
-
-    setCommentMap(mapWorkComments(data ?? []));
-  }, [selectedYear, studentIds, supabase]);
-
-  const refreshAll = useCallback(async () => {
-    setDataError(null);
-    await Promise.all([fetchIntros(), fetchComments()]);
-  }, [fetchComments, fetchIntros]);
-
   useEffect(() => {
-    if (backendConfig?.backend !== 'supabase') return;
-    refreshAll();
-  }, [backendConfig?.backend, refreshAll]);
-
-  useEffect(() => {
-    if (backendConfig?.backend !== 'firebase' || !backendConfig.firebase || !selectedYear) return;
+    if (!backendConfig?.firebase || !selectedYear) return;
     let active = true;
     setIntroMap({});
     setCommentMap({});
@@ -250,81 +162,12 @@ export default function SubmissionsClient({ studentWorks }: SubmissionsClientPro
     };
   }, [backendConfig, selectedYear, studentIds]);
 
-  useEffect(() => {
-    if (!supabase || !selectedYear) {
-      return;
-    }
-
-    const introChannel = supabase
-      .channel(`work-intros-${selectedYear}`)
-      .on(
-        'postgres_changes',
-        {
-          event: '*',
-          schema: 'public',
-          table: 'work_intros',
-          filter: `year=eq.${selectedYear}`,
-        },
-        () => {
-          fetchIntros();
-        },
-      )
-      .subscribe();
-
-    const commentChannel = supabase
-      .channel(`work-comments-${selectedYear}`)
-      .on(
-        'postgres_changes',
-        {
-          event: '*',
-          schema: 'public',
-          table: 'work_comments',
-          filter: `year=eq.${selectedYear}`,
-        },
-        () => {
-          fetchComments();
-        },
-      )
-      .subscribe();
-
-    return () => {
-      supabase.removeChannel(introChannel);
-      supabase.removeChannel(commentChannel);
-    };
-  }, [fetchComments, fetchIntros, selectedYear, supabase]);
-
-  useEffect(() => {
-    if (typeof window === 'undefined' || !selectedYear || backendConfig?.backend !== 'supabase') {
-      return;
-    }
-
-    const refresh = () => {
-      void refreshAll();
-    };
-
-    const handleVisibilityChange = () => {
-      if (document.visibilityState === 'visible') {
-        refresh();
-      }
-    };
-
-    window.addEventListener('focus', refresh);
-    document.addEventListener('visibilitychange', handleVisibilityChange);
-    const intervalId = window.setInterval(refresh, SYNC_INTERVAL_MS);
-
-    return () => {
-      window.removeEventListener('focus', refresh);
-      document.removeEventListener('visibilitychange', handleVisibilityChange);
-      window.clearInterval(intervalId);
-    };
-  }, [backendConfig?.backend, refreshAll, selectedYear]);
-
   const submitComment = useCallback(
     async (studentId: string, name: string, message: string) => {
       if (submissionsReadOnly) {
         throw new Error('メンテナンス中のため、コメントを投稿できません。');
       }
-      if (backendConfig?.backend === 'firebase' && selectedYear) {
+      if (backendConfig && selectedYear) {
         const response = await fetch('/api/submissions/comments/', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -342,42 +185,9 @@ export default function SubmissionsClient({ studentWorks }: SubmissionsClientPro
         }
         return;
       }
-      if (!supabase || !selectedYear) {
-        throw new Error('Supabase is not configured.');
-      }
-
-      const { data, error } = await supabase
-        .from('work_comments')
-        .insert({
-          year: selectedYear,
-          student_id: studentId,
-          author_name: name.trim() ? name.trim() : null,
-          message,
-        })
-        .select('id,student_id,author_name,message,created_at');
-
-      if (error) {
-        throw new Error(formatSupabaseError(error));
-      }
-
-      const inserted = data?.[0];
-      if (inserted) {
-        setCommentMap((prev) => ({
-          ...prev,
-          [studentId]: [
-            {
-              id: inserted.id,
-              studentId: inserted.student_id,
-              authorName: inserted.author_name?.trim() || '匿名',
-              message: inserted.message,
-              createdAt: inserted.created_at,
-            },
-            ...(prev[studentId] ?? []),
-          ],
-        }));
-      }
+      throw new Error('投稿機能の設定を読み込めませんでした。');
     },
-    [backendConfig, selectedYear, submissionsReadOnly, supabase],
+    [backendConfig, selectedYear, submissionsReadOnly],
   );
 
   const deleteComment = useCallback(
@@ -407,9 +217,8 @@ export default function SubmissionsClient({ studentWorks }: SubmissionsClientPro
         ...prev,
         [studentId]: (prev[studentId] ?? []).filter((comment) => comment.id !== commentId),
       }));
-      if (supabase) await fetchComments();
     },
-    [fetchComments, isAdminModeEnabled, selectedYear, submissionsReadOnly, supabase],
+    [isAdminModeEnabled, selectedYear, submissionsReadOnly],
   );
 
   const saveIntro = useCallback(
@@ -417,7 +226,7 @@ export default function SubmissionsClient({ studentWorks }: SubmissionsClientPro
       if (submissionsReadOnly) {
         throw new Error('メンテナンス中のため、紹介文を編集できません。');
       }
-      if (backendConfig?.backend === 'firebase' && selectedYear) {
+      if (backendConfig && selectedYear) {
         const response = await fetch('/api/submissions/intros/', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -430,33 +239,9 @@ export default function SubmissionsClient({ studentWorks }: SubmissionsClientPro
         }
         return;
       }
-      if (!supabase || !selectedYear) {
-        throw new Error('Supabase is not configured.');
-      }
-
-      const { data, error } = await supabase
-        .from('work_intros')
-        .upsert({
-          year: selectedYear,
-          student_id: studentId,
-          intro,
-          updated_at: new Date().toISOString(),
-        })
-        .select('student_id,intro,updated_at');
-
-      if (error) {
-        throw new Error(formatSupabaseError(error));
-      }
-
-      const saved = data?.[0];
-      if (saved) {
-        setIntroMap((prev) => ({
-          ...prev,
-          [studentId]: saved.intro ?? undefined,
-        }));
-      }
+      throw new Error('投稿機能の設定を読み込めませんでした。');
     },
-    [backendConfig, selectedYear, submissionsReadOnly, supabase],
+    [backendConfig, selectedYear, submissionsReadOnly],
   );
 
   useEffect(() => {

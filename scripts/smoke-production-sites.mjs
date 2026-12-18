@@ -1,9 +1,6 @@
 import assert from "node:assert/strict";
 import { chromium, expect } from "@playwright/test";
-import {
-  createFirestoreSmokeMonitor,
-  createSupabaseSmokeMonitor,
-} from "./production-smoke-diagnostics.mjs";
+import { createFirestoreSmokeMonitor } from "./production-smoke-diagnostics.mjs";
 
 const BASE_DOMAIN = ".vercel.app";
 const REQUEST_TIMEOUT_MS = 30_000;
@@ -110,20 +107,34 @@ const smokeProgramming = async () => {
     const configResponse = await request(requiredUrl(siteId, "/api/submissions/config"));
     assert.equal(configResponse.status, 200, "Programming submissions config must return 200.");
     const submissionsConfig = await configResponse.json();
-    submissionsMonitor =
-      submissionsConfig.backend === "firebase"
-        ? createFirestoreSmokeMonitor(page, REQUEST_TIMEOUT_MS)
-        : createSupabaseSmokeMonitor(page, REQUEST_TIMEOUT_MS);
+    assert.equal(submissionsConfig.backend, "firebase", "Submissions must use Firebase.");
+    const firebaseConfig = submissionsConfig.firebase;
+    for (const field of ["projectId", "apiKey", "authDomain", "appId"]) {
+      assert.ok(
+        typeof firebaseConfig?.[field] === "string" && firebaseConfig[field].trim().length > 0,
+        `Firebase submissions config is missing ${field}.`,
+      );
+    }
+    assert.ok(
+      firebaseConfig.projectId === "siw-student-works",
+      "Firebase submissions project does not match the configured target.",
+    );
+    submissionsMonitor = createFirestoreSmokeMonitor(page, REQUEST_TIMEOUT_MS);
     await page.goto(requiredUrl(siteId, "/submissions/"), { waitUntil: "domcontentloaded" });
-    const commentButton = page.getByTestId("comment-open").first();
-    await expect(commentButton).toBeVisible({ timeout: REQUEST_TIMEOUT_MS });
-
     const commentReadOutcome = submissionsMonitor.waitForCommentRead().then(
       (response) => ({ response }),
       (error) => ({ error }),
     );
+    const commentButton = page
+      .getByTestId("comment-open")
+      .filter({ hasText: /\([1-9]\d*\)/u })
+      .first();
+    await expect(commentButton).toBeVisible({ timeout: REQUEST_TIMEOUT_MS });
     await commentButton.click();
     await expect(page.getByTestId("comment-panel")).toBeVisible();
+    const commentBody = page.getByTestId("comment-list").getByTestId("comment-body").first();
+    await expect(commentBody).toBeVisible({ timeout: REQUEST_TIMEOUT_MS });
+    await expect(commentBody).toHaveText(/\S/u);
     const { error } = await commentReadOutcome;
     if (error) throw error;
 
